@@ -158,6 +158,7 @@ export function OutreachLeadsView() {
   const cities = useMemo(() => {
     const set = new Set<string>()
     for (const l of leads) {
+      if (l.irrelevant) continue
       const city = (l.city || "").trim()
       if (city) set.add(city)
     }

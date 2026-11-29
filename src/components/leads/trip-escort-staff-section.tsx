@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { searchEmployees } from "@/lib/employee-actions"
 import {
   deleteTripEscortStaff,
   upsertTripEscortStaff,
@@ -87,12 +88,33 @@ export function TripEscortStaffSection({ lead }: Props) {
   const [editing, setEditing] = useState<TripEscortStaffRow | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY)
   const [saving, setSaving] = useState(false)
+  const [employeeSuggestions, setEmployeeSuggestions] = useState<
+    Array<{ id: string; fullName: string; phone: string; idNumber: string }>
+  >([])
 
   const sessions = useMemo(() => lead.sessions || [], [lead.sessions])
 
   useEffect(() => {
     setStaff(lead.tripEscortStaff || [])
   }, [lead.tripEscortStaff])
+
+  useEffect(() => {
+    if (!open) {
+      setEmployeeSuggestions([])
+      return
+    }
+    const q = form.fullName.trim()
+    if (q.length < 1) {
+      void searchEmployees("").then(setEmployeeSuggestions).catch(() => undefined)
+      return
+    }
+    const t = window.setTimeout(() => {
+      void searchEmployees(q)
+        .then(setEmployeeSuggestions)
+        .catch(() => undefined)
+    }, 200)
+    return () => window.clearTimeout(t)
+  }, [open, form.fullName])
 
   const openCreate = () => {
     setEditing(null)
@@ -279,7 +301,42 @@ export function TripEscortStaffSection({ lead }: Props) {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, fullName: e.target.value }))
                 }
+                placeholder="חיפוש ממאגר עובדים…"
+                list="employee-directory-suggestions"
               />
+              <datalist id="employee-directory-suggestions">
+                {employeeSuggestions.map((e) => (
+                  <option
+                    key={e.id}
+                    value={e.fullName}
+                    label={[e.phone, e.idNumber].filter(Boolean).join(" · ")}
+                  />
+                ))}
+              </datalist>
+              {employeeSuggestions.length > 0 && form.fullName.trim() ? (
+                <div className="mt-1.5 max-h-28 space-y-1 overflow-y-auto rounded-xl border border-border bg-card p-1">
+                  {employeeSuggestions.slice(0, 6).map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className="flex w-full flex-col rounded-lg px-2.5 py-1.5 text-right text-xs hover:bg-secondary"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          fullName: e.fullName,
+                          phone: e.phone || f.phone,
+                          idNumber: e.idNumber || f.idNumber,
+                        }))
+                      }
+                    >
+                      <span className="font-semibold">{e.fullName}</span>
+                      <span className="text-muted-foreground" dir="ltr">
+                        {e.phone || "—"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
             <div>
               <Label className="mb-1.5 block text-sm">טלפון</Label>

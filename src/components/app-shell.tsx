@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation"
 import { useState } from "react"
 import {
   Award,
+  Bell,
   Boxes,
+  Briefcase,
   CalendarDays,
   Contact,
   GraduationCap,
@@ -49,6 +51,8 @@ type NavItem = {
 const MORE: NavItem[] = [
   { href: "/inquiries", label: "מתעניינים", icon: UserPlus },
   { href: "/outreach-leads", label: "לידים לשיווק", icon: MessageCircle },
+  { href: "/reminders", label: "תזכורות", icon: Bell },
+  { href: "/employees", label: "עובדים", icon: Briefcase },
   { href: "/quick-actions", label: "פעולות מהירות", icon: Zap },
   { href: "/payment-history", label: "היסטוריית תשלומים", icon: Receipt },
   { href: "/equipment", label: "ניהול מלאי", icon: Boxes },

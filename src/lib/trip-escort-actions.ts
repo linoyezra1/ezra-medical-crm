@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/db"
 import {
+  detachEmployeeJobFromTripStaff,
+  syncEmployeeFromTripEscortStaff,
+} from "@/lib/employee-store"
+import {
   isTripEscortRole,
   parseAssignedSessionIds,
   TRIP_ESCORT_EXPENSE_TYPE,
@@ -151,8 +155,18 @@ export async function upsertTripEscortStaff(input: {
           expenseId,
         },
       })
+      await syncEmployeeFromTripEscortStaff({
+        tripEscortStaffId: updated.id,
+        leadId: input.leadId,
+        fullName,
+        phone,
+        idNumber,
+        role,
+        payAmount,
+      }).catch((e) => console.error("[syncEmployeeFromTripEscortStaff]", e))
       revalidatePath(`/leads/${input.leadId}`)
       revalidatePath("/leads")
+      revalidatePath("/employees")
       return { ok: true, data: { staff: mapStaff(updated) } }
     }
 
@@ -175,8 +189,18 @@ export async function upsertTripEscortStaff(input: {
         expenseId,
       },
     })
+    await syncEmployeeFromTripEscortStaff({
+      tripEscortStaffId: created.id,
+      leadId: input.leadId,
+      fullName,
+      phone,
+      idNumber,
+      role,
+      payAmount,
+    }).catch((e) => console.error("[syncEmployeeFromTripEscortStaff]", e))
     revalidatePath(`/leads/${input.leadId}`)
     revalidatePath("/leads")
+    revalidatePath("/employees")
     return { ok: true, data: { staff: mapStaff(created) } }
   } catch (err) {
     console.error("[upsertTripEscortStaff]", err)
@@ -195,6 +219,9 @@ export async function deleteTripEscortStaff(
   if (!existing || existing.leadId !== leadId) {
     return { ok: false, error: "המלווה לא נמצא" }
   }
+  await detachEmployeeJobFromTripStaff(id).catch((e) =>
+    console.error("[detachEmployeeJobFromTripStaff]", e),
+  )
   await prisma.tripEscortStaff.delete({ where: { id } })
   if (existing.expenseId) {
     await prisma.expense
@@ -203,5 +230,6 @@ export async function deleteTripEscortStaff(
   }
   revalidatePath(`/leads/${leadId}`)
   revalidatePath("/leads")
+  revalidatePath("/employees")
   return { ok: true, data: { id } }
 }
