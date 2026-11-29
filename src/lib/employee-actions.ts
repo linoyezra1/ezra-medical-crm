@@ -173,6 +173,7 @@ export async function deleteEmployee(
   try {
     await prisma.employee.delete({ where: { id } })
     revalidatePath("/employees")
+    revalidatePath("/instructors")
     return { ok: true, data: { id } }
   } catch (err) {
     console.error("[deleteEmployee]", err)

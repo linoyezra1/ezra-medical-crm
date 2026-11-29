@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { Briefcase, ChevronLeft, Search, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import {
   deleteEmployee,
   getEmployeeDetail,
+  listEmployees,
   type EmployeeDetail,
   type EmployeeListItem,
 } from "@/lib/employee-actions"
@@ -31,15 +32,42 @@ function formatOptionalDate(value: string | null | undefined): string {
 
 export function EmployeesView({
   initialRows,
+  embedded = false,
 }: {
-  initialRows: EmployeeListItem[]
+  initialRows?: EmployeeListItem[]
+  /** בתוך לשונית ניהול מדריכים — בלי כותרת עמוד נפרדת */
+  embedded?: boolean
 }) {
-  const [rows, setRows] = useState(initialRows)
+  const [rows, setRows] = useState(initialRows ?? [])
+  const [loading, setLoading] = useState(!initialRows)
   const [query, setQuery] = useState("")
   const [detail, setDetail] = useState<EmployeeDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<EmployeeListItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    if (initialRows) {
+      setRows(initialRows)
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    void listEmployees()
+      .then((data) => {
+        if (!cancelled) setRows(data)
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("לא ניתן לטעון עובדים")
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [initialRows])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -85,12 +113,20 @@ export function EmployeesView({
 
   return (
     <div>
-      <PageHeader
-        title="עובדים"
-        subtitle={`${rows.length} עובדים במאגר · מע״ר / חובשים / פראמדיקים`}
-      />
+      {!embedded ? (
+        <PageHeader
+          title="עובדים"
+          subtitle={`${rows.length} עובדים במאגר · מע״ר / חובשים / פראמדיקים`}
+        />
+      ) : null}
 
-      <div className="space-y-3 p-4 md:mx-auto md:max-w-3xl md:px-6 md:py-6">
+      <div
+        className={
+          embedded
+            ? "space-y-3 pb-4"
+            : "space-y-3 p-4 md:mx-auto md:max-w-3xl md:px-6 md:py-6"
+        }
+      >
         <div className="relative">
           <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -101,7 +137,9 @@ export function EmployeesView({
           />
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">טוען…</p>
+        ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
             <Briefcase className="mx-auto mb-2 size-8 opacity-40" />
             {rows.length === 0

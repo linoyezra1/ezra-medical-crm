@@ -322,6 +322,21 @@ export type InstructorAdminRow = {
   allowedEquipmentIds: string[]
 }
 
+export type InstructorAdminTrainingRow = {
+  id: string
+  title: string
+  date: string | null
+  status: Lead["status"]
+  payAmount: number
+  courseLabel: string
+}
+
+export type InstructorAdminDetail = InstructorAdminRow & {
+  jobsCount: number
+  totalPay: number
+  trainings: InstructorAdminTrainingRow[]
+}
+
 export type InventoryCatalogItem = {
   id: string
   name: string
@@ -376,6 +391,99 @@ export async function fetchInstructorsAdmin(): Promise<
   } catch (err) {
     console.error("[fetchInstructorsAdmin]", err)
     return { ok: false, error: "לא ניתן לטעון מדריכים" }
+  }
+}
+
+/** היסטוריית הדרכות + שכר למדריך (למסך ניהול מדריכים) */
+export async function getInstructorAdminDetail(
+  instructorId: string,
+): Promise<ActionResult<InstructorAdminDetail>> {
+  try {
+    const instructor = await prisma.instructor.findUnique({
+      where: { id: instructorId },
+    })
+    if (!instructor) return { ok: false, error: "המדריך לא נמצא" }
+
+    const profile: InstructorProfile = {
+      id: instructor.id,
+      name: instructor.name,
+      fee: instructor.fee || 0,
+      active: instructor.active,
+      phone: instructor.phone?.trim() || undefined,
+      username: instructor.username?.trim() || undefined,
+      salesCommissionPercentage: instructor.salesCommissionPercentage || 0,
+      allowedEquipmentIds: Array.isArray(instructor.allowedEquipmentIds)
+        ? instructor.allowedEquipmentIds.filter(Boolean)
+        : [],
+    }
+
+    const [leadsDb, courseAssets, settingsRow] = await Promise.all([
+      prisma.lead.findMany({
+        where: {
+          OR: [
+            { instructorId: instructor.id },
+            { instructor: instructor.name },
+          ],
+          courseStatus: { notIn: ["lost", "new"] },
+        },
+        include: {
+          participants: true,
+          trainingSessions: { orderBy: { sortOrder: "asc" } },
+          expenses: true,
+          trainingSales: {
+            include: {
+              inventoryItem: true,
+              participant: { select: { id: true, fullName: true } },
+              reportedByInstructor: { select: { id: true, name: true } },
+            },
+          },
+          instructorRef: true,
+          activityLogs: { orderBy: { createdAt: "desc" }, take: 5 },
+        },
+        orderBy: { scheduledStart: "desc" },
+      }),
+      prisma.courseAsset.findMany(),
+      prisma.settings.findFirst(),
+    ])
+
+    const courses = mapSettings(settingsRow, courseAssets).courses
+    const leads = leadsDb.map((l) => mapLead(l))
+    const trainings: InstructorAdminTrainingRow[] = leads
+      .map((lead) => ({
+        id: lead.id,
+        title: lead.name,
+        date: lead.date || null,
+        status: lead.status,
+        payAmount: resolveInstructorFee(lead, [profile]),
+        courseLabel: formatCourseTypeLabel(lead.courseType, {
+          other: lead.courseTypeOther,
+          catalog: courses,
+        }),
+      }))
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+
+    const totalPay = trainings.reduce((s, t) => s + t.payAmount, 0)
+
+    return {
+      ok: true,
+      data: {
+        id: instructor.id,
+        name: instructor.name,
+        fee: instructor.fee || 0,
+        phone: instructor.phone?.trim() || undefined,
+        username: instructor.username?.trim() || undefined,
+        password: instructor.password || undefined,
+        salesCommissionPercentage: instructor.salesCommissionPercentage || 0,
+        active: instructor.active,
+        allowedEquipmentIds: profile.allowedEquipmentIds || [],
+        jobsCount: trainings.length,
+        totalPay,
+        trainings,
+      },
+    }
+  } catch (err) {
+    console.error("[getInstructorAdminDetail]", err)
+    return { ok: false, error: "לא ניתן לטעון את פרטי המדריך" }
   }
 }
 

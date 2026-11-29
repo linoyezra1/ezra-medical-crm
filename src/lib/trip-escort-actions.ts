@@ -166,7 +166,7 @@ export async function upsertTripEscortStaff(input: {
       }).catch((e) => console.error("[syncEmployeeFromTripEscortStaff]", e))
       revalidatePath(`/leads/${input.leadId}`)
       revalidatePath("/leads")
-      revalidatePath("/employees")
+      revalidatePath("/instructors")
       return { ok: true, data: { staff: mapStaff(updated) } }
     }
 
@@ -200,7 +200,7 @@ export async function upsertTripEscortStaff(input: {
     }).catch((e) => console.error("[syncEmployeeFromTripEscortStaff]", e))
     revalidatePath(`/leads/${input.leadId}`)
     revalidatePath("/leads")
-    revalidatePath("/employees")
+    revalidatePath("/instructors")
     return { ok: true, data: { staff: mapStaff(created) } }
   } catch (err) {
     console.error("[upsertTripEscortStaff]", err)
@@ -230,6 +230,6 @@ export async function deleteTripEscortStaff(
   }
   revalidatePath(`/leads/${leadId}`)
   revalidatePath("/leads")
-  revalidatePath("/employees")
+  revalidatePath("/instructors")
   return { ok: true, data: { id } }
 }
