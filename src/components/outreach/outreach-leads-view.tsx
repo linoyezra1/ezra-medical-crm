@@ -148,38 +148,93 @@ export function OutreachLeadsView() {
     return map
   }, [templates])
 
-  const categories = useMemo(() => {
+  const matchesText = useCallback(
+    (l: LeadRow) => {
+      const q = filter.trim().toLowerCase()
+      if (!q) return true
+      const hay =
+        `${l.name} ${l.phone} ${l.organization || ""} ${l.city || ""} ${l.category} ${l.notes || ""}`.toLowerCase()
+      return hay.includes(q)
+    },
+    [filter],
+  )
+
+  const matchesRelevance = useCallback(
+    (l: LeadRow) => {
+      if (relevanceFilter === "relevant" && l.irrelevant) return false
+      if (relevanceFilter === "irrelevant" && !l.irrelevant) return false
+      return true
+    },
+    [relevanceFilter],
+  )
+
+  /** כל הקטגוריות במערכת — לשינוי מרוכז */
+  const allCategoryOptions = useMemo(() => {
     const set = new Set<string>()
     for (const l of leads) if (l.category.trim()) set.add(l.category.trim())
     for (const t of templates) if (t.category.trim()) set.add(t.category.trim())
     return [...set].sort((a, b) => a.localeCompare(b, "he"))
   }, [leads, templates])
 
+  /**
+   * קטגוריות לסינון — רק מלידים שעונים לשאר המסננים (רלוונטיות + עיר + חיפוש).
+   * לוגיקת AND, בלי המסנן הנוכחי של קטגוריה.
+   */
+  const categories = useMemo(() => {
+    const set = new Set<string>()
+    for (const l of leads) {
+      if (!matchesRelevance(l)) continue
+      if (cityFilter !== "all" && (l.city || "").trim() !== cityFilter) continue
+      if (!matchesText(l)) continue
+      if (l.category.trim()) set.add(l.category.trim())
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "he"))
+  }, [leads, cityFilter, matchesRelevance, matchesText])
+
+  /**
+   * ערים לסינון — רק מלידים שעונים לשאר המסננים (רלוונטיות + קטגוריה + חיפוש).
+   */
   const cities = useMemo(() => {
     const set = new Set<string>()
     for (const l of leads) {
-      if (l.irrelevant) continue
+      if (!matchesRelevance(l)) continue
+      if (categoryFilter !== "all" && l.category !== categoryFilter) continue
+      if (!matchesText(l)) continue
       const city = (l.city || "").trim()
       if (city) set.add(city)
     }
     return [...set].sort((a, b) => a.localeCompare(b, "he"))
-  }, [leads])
+  }, [leads, categoryFilter, matchesRelevance, matchesText])
 
   const filteredLeads = useMemo(() => {
-    const q = filter.trim().toLowerCase()
     return leads.filter((l) => {
-      if (relevanceFilter === "relevant" && l.irrelevant) return false
-      if (relevanceFilter === "irrelevant" && !l.irrelevant) return false
+      if (!matchesRelevance(l)) return false
       if (categoryFilter !== "all" && l.category !== categoryFilter) return false
       if (cityFilter !== "all" && (l.city || "").trim() !== cityFilter) {
         return false
       }
-      if (!q) return true
-      const hay =
-        `${l.name} ${l.phone} ${l.organization || ""} ${l.city || ""} ${l.category} ${l.notes || ""}`.toLowerCase()
-      return hay.includes(q)
+      return matchesText(l)
     })
-  }, [leads, filter, categoryFilter, cityFilter, relevanceFilter])
+  }, [
+    leads,
+    categoryFilter,
+    cityFilter,
+    matchesRelevance,
+    matchesText,
+  ])
+
+  // אם המסנן הנוכחי כבר לא קיים ברשימה (אחרי AND) — מאפסים
+  useEffect(() => {
+    if (categoryFilter !== "all" && !categories.includes(categoryFilter)) {
+      setCategoryFilter("all")
+    }
+  }, [categories, categoryFilter])
+
+  useEffect(() => {
+    if (cityFilter !== "all" && !cities.includes(cityFilter)) {
+      setCityFilter("all")
+    }
+  }, [cities, cityFilter])
 
   const toggleLeadSelected = useCallback((id: string, next: boolean) => {
     setSelectedLeadIds((prev) => {
@@ -1050,6 +1105,7 @@ export function OutreachLeadsView() {
 
       <OutreachBulkBar
         selectedLeadIds={selectedLeadIds}
+        categoryOptions={allCategoryOptions}
         onClear={() => setSelectedLeadIds([])}
         onDone={() => {
           setSelectedLeadIds([])

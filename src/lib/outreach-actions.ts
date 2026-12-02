@@ -234,6 +234,29 @@ export async function bulkUpdateOutreachLeadRelevanceAction(input: {
   }
 }
 
+/** שינוי קטגוריה לכל הלידים שנבחרו */
+export async function bulkUpdateOutreachLeadCategoryAction(input: {
+  leadIds: string[]
+  category: string
+}): Promise<ActionResult<{ updated: number }>> {
+  const leadIds = [...new Set(input.leadIds.filter(Boolean))]
+  const category = sheetText(input.category)
+  if (!leadIds.length) return { ok: false, error: "לא נבחרו לידים" }
+  if (!category) return { ok: false, error: "יש לבחור קטגוריה" }
+
+  try {
+    const result = await prisma.outreachLead.updateMany({
+      where: { id: { in: leadIds } },
+      data: { category },
+    })
+    revalidatePath("/outreach-leads")
+    return { ok: true, data: { updated: result.count } }
+  } catch (err) {
+    console.error("[bulkUpdateOutreachLeadCategoryAction]", err)
+    return { ok: false, error: "שגיאה בעדכון קטגוריית הלידים" }
+  }
+}
+
 /** מחיקה לצמיתות — בדרך כלל ללידים שכבר סומנו לא רלוונטיים */
 export async function deleteOutreachLeadAction(
   id: string,

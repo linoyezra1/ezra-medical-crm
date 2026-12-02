@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  Search,
   UserRound,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -23,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   fetchInstructorsAdmin,
@@ -47,11 +49,23 @@ export function InstructorsAdminView() {
 
   const [tab, setTab] = useState(initialTab)
   const [rows, setRows] = useState<InstructorAdminRow[]>([])
+  const [query, setQuery] = useState("")
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [editRow, setEditRow] = useState<InstructorAdminRow | null>(null)
   const [detail, setDetail] = useState<InstructorAdminDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
+
+  const filteredRows = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return rows
+    return rows.filter((row) => {
+      const hay = [row.name, row.phone || "", row.username || ""]
+        .join(" ")
+        .toLowerCase()
+      return hay.includes(q)
+    })
+  }, [rows, query])
 
   const load = async () => {
     setLoading(true)
@@ -146,6 +160,15 @@ export function InstructorsAdminView() {
 
           <TabsContent value="instructors" className="mt-3">
             <div className="space-y-3 pb-4">
+              <div className="relative">
+                <Search className="absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="חיפוש לפי שם, טלפון או שם משתמש"
+                  className="pr-9"
+                />
+              </div>
               {loading ? (
                 <p className="text-center text-sm text-muted-foreground">
                   טוען…
@@ -154,8 +177,12 @@ export function InstructorsAdminView() {
                 <Card className="p-8 text-center text-sm text-muted-foreground">
                   עדיין אין מדריכים — הוסיפו מדריך ראשון
                 </Card>
+              ) : filteredRows.length === 0 ? (
+                <Card className="p-8 text-center text-sm text-muted-foreground">
+                  לא נמצאו מדריכים התואמים לחיפוש
+                </Card>
               ) : (
-                rows.map((row) => (
+                filteredRows.map((row) => (
                   <Card key={row.id} className="gap-3 p-4">
                     <button
                       type="button"
