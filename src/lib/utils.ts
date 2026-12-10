@@ -6,7 +6,7 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/** Normalize Israeli phone to digits only (05XXXXXXXX). */
+/** Normalize Israeli phone to digits only (05XXXXXXXX / 03XXXXXXX). */
 export function sanitizePhone(raw: string): string {
   let digits = raw.replace(/\D/g, "");
   if (digits.startsWith("9720")) {
@@ -16,6 +16,11 @@ export function sanitizePhone(raw: string): string {
   }
   if (digits.startsWith("00972")) {
     digits = "0" + digits.slice(5);
+  }
+  // Excel מוחק את ה־0 המוביל ממספרים (למשל 039160700 → 39160700).
+  // משחזרים 0 למספר מקומי ישראלי באורך סביר שלא מתחיל ב־0.
+  if (/^[2-9]\d{7,8}$/.test(digits)) {
+    digits = `0${digits}`;
   }
   return digits;
 }
