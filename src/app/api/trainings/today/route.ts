@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import {
+  formatInJerusalem,
+  jerusalemLocalToUtcDate,
+} from "@/lib/timezone"
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -13,13 +17,19 @@ export async function OPTIONS() {
 
 /**
  * GET /api/trainings/today
- * Public endpoint for Wix registration form dropdown.
- * Returns active trainings scheduled for the current date.
+ * Public endpoint for Wix (and other systems) registration dropdown.
+ * Returns active trainings scheduled for the current calendar day in Israel.
  */
 export async function GET() {
   try {
-    const now = new Date()
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const today = formatInJerusalem(new Date()).date
+    if (!today) {
+      return NextResponse.json(
+        { error: "שגיאה בחישוב תאריך" },
+        { status: 500, headers: CORS_HEADERS },
+      )
+    }
+    const startOfDay = jerusalemLocalToUtcDate(today, "00:00:00")
     const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000)
 
     const leads = await prisma.lead.findMany({
