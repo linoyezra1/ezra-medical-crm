@@ -45,6 +45,9 @@ credentials/*.json
 # uploaded cohort documentation files
 /uploads
 
+# Google Maps lead export
+/tmp
+
 # vercel
 .vercel
 

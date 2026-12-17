@@ -87,10 +87,10 @@ model Lead {
   scheduledEnd   DateTime?
   location       String?
   instructor     String?
-  /** מדריך משובץ — מקור האמת לתעריף החי */
+  /** מדריך משובץ להדרכה */
   instructorId   String?
   instructorRef  Instructor? @relation(fields: [instructorId], references: [id], onDelete: SetNull)
-  /** דריסת תעריף להדרכה ספציפית; אם null — משתמשים בתעריף החי של המדריך */
+  /** שכר מדריך שנסגר להדרכה זו; אם null — ברירת מחדל מפרופיל המדריך */
   instructorFeeOverride Float?
 
   // Tab 3 – Pricing & delivery

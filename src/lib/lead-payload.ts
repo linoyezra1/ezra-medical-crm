@@ -62,10 +62,12 @@ export function leadToDbPayload(
       : merged.instructor?.trim() || null,
     instructorId: unassigned ? null : merged.instructorId || null,
     instructorFeeOverride:
-      merged.instructorFeeOverride != null &&
-      Number.isFinite(merged.instructorFeeOverride)
-        ? Number(merged.instructorFeeOverride)
-        : null,
+      unassigned
+        ? null
+        : merged.instructorFeeOverride != null &&
+            Number.isFinite(merged.instructorFeeOverride)
+          ? Number(merged.instructorFeeOverride)
+          : null,
     notes: merged.notes || null,
     kindergartenApproved: Boolean(merged.kindergartenApproval),
     kindergartenManagerName:

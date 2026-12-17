@@ -11,6 +11,7 @@
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts",
     "db:setup": "prisma db push && npx tsx prisma/seed.ts",
+    "maps:leads": "npx tsx scripts/search-maps-chrome.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {
@@ -52,6 +53,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.1",
     "typescript": "^5"

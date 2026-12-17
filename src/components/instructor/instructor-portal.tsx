@@ -17,9 +17,9 @@ import {
   formatCurrency,
   formatDateWithWeekday,
   formatTrainingDuration,
-  instructorPayAmount,
 } from "@/lib/helpers"
 import { useApp } from "@/lib/store"
+import { resolveInstructorFee } from "@/lib/training-profit"
 import type { Lead } from "@/lib/types"
 
 const STORAGE_KEY = "ezra-instructor-name"
@@ -30,7 +30,7 @@ export function InstructorTrainingsView({
   portalToken: string
 }) {
   void portalToken
-  const { leads, settings } = useApp()
+  const { leads, settings, instructors } = useApp()
   const [name, setName] = useState("")
   const [ready, setReady] = useState(false)
 
@@ -84,7 +84,7 @@ export function InstructorTrainingsView({
           </p>
         ) : (
           mine.map((lead) => {
-            const pay = instructorPayAmount(lead)
+            const pay = resolveInstructorFee(lead, instructors)
             const address = [lead.address?.street, lead.address?.houseNumber]
               .filter(Boolean)
               .join(" ")
@@ -148,7 +148,7 @@ export function InstructorPayDashboard({
   portalToken: string
 }) {
   void portalToken
-  const { leads } = useApp()
+  const { leads, instructors } = useApp()
   const [name, setName] = useState("")
 
   useEffect(() => {
@@ -163,7 +163,7 @@ export function InstructorPayDashboard({
     )
   }, [leads, name])
 
-  const total = done.reduce((s, l) => s + instructorPayAmount(l), 0)
+  const total = done.reduce((s, l) => s + resolveInstructorFee(l, instructors), 0)
 
   return (
     <div>
@@ -190,7 +190,7 @@ export function InstructorPayDashboard({
               </p>
             </div>
             <span className="shrink-0 text-sm font-bold">
-              {formatCurrency(instructorPayAmount(lead))}
+              {formatCurrency(resolveInstructorFee(lead, instructors))}
             </span>
           </Card>
         ))}

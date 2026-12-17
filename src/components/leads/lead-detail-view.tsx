@@ -190,10 +190,10 @@ export function LeadDetailView({
                     <ArrowRight className="size-5" />
                   </Link>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => router.back()}
-                    aria-label="חזרה"
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="חזרה"
                     className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-secondary-foreground shadow-sm lg:mt-0 lg:size-9"
                   >
                     <ArrowRight className="size-5 lg:size-4" />
@@ -507,7 +507,7 @@ function HomeTab({
             label="קטגוריה"
             value={formatLeadCategory(lead.category)}
           />
-        </div>
+          </div>
 
         <div className="flex items-start gap-3 rounded-2xl bg-secondary/50 p-3">
           {addressLine === "זום" ? (
@@ -548,8 +548,8 @@ function HomeTab({
           {wazeUrl && (
             <a
               href={wazeUrl}
-              target="_blank"
-              rel="noreferrer"
+            target="_blank"
+            rel="noreferrer"
               aria-label="נווט ב‑Waze"
               className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/90 p-2.5 shadow-sm active:scale-95 transition-transform"
             >
@@ -638,7 +638,7 @@ function ParticipantsTab({
               <FileSpreadsheet className="size-4" />
             </Button>
           )}
-        </div>
+      </div>
         <div className="flex items-center gap-2">
           <Button
             className="h-12 min-w-0 flex-1 gap-2 rounded-2xl text-base font-bold"
@@ -669,7 +669,7 @@ function ParticipantsTab({
           >
             <ClipboardPaste className="size-5" />
           </Button>
-        </div>
+    </div>
       </Card>
 
       <ParticipantsSection lead={lead} active={active} />

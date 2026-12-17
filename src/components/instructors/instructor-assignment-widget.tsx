@@ -63,10 +63,21 @@ export function InstructorAssignmentWidget({
         instructorId = ensured.data.id
       }
 
+      const sameInstructor =
+        Boolean(lead.instructorId && instructorId && lead.instructorId === instructorId) ||
+        (lead.instructor || "").trim() === instructorName
+      const feeForTraining = unassigned || isOwnerInstructor(instructorName)
+        ? undefined
+        : sameInstructor && lead.instructorFeeOverride != null
+          ? lead.instructorFeeOverride
+          : Number(next.fee) ||
+            instructors.find((i) => i.id === instructorId)?.fee ||
+            0
+
       const ok = await updateLead(lead.id, {
         instructor: instructorName,
         instructorId,
-        instructorFeeOverride: undefined,
+        instructorFeeOverride: feeForTraining,
       })
       if (ok) {
         toast.success(unassigned ? "שיבוץ המדריך הוסר" : `שובץ ${instructorName}`)

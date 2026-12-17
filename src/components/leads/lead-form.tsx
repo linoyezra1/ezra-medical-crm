@@ -563,7 +563,7 @@ export function LeadForm({ existing }: Props) {
         instructorName = UNASSIGNED_INSTRUCTOR
         instructorId = undefined
       } else {
-        // תעריף חי בפרופיל המדריך — מקור אמת (לא העתקה להוצאות)
+        // פרופיל מדריך לשיבוץ בלבד — השכר נשמר על ההדרכה, לא גורף לכל ההדרכות
         const ensured = await ensureInstructor(instructor, fee)
         if (!ensured.ok) {
           toast.error(ensured.error)
@@ -601,8 +601,8 @@ export function LeadForm({ existing }: Props) {
         categoryOther,
         instructor: instructorName,
         instructorId,
-        // תעריף חי בפרופיל בלבד — מנקים דריסה ישנה/מועתקת
-        instructorFeeOverride: undefined,
+        instructorFeeOverride:
+          unassigned || isOwnerInstructor(instructorName) ? undefined : fee,
         // לא מעתיקים עלות מדריך להוצאות — החישוב דינמי מפרופיל המדריך
         expenses: form.expenses.filter((e) => e.type !== "מדריך"),
         isPrivateCourse: Boolean(form.isPrivateCourse),
@@ -1531,7 +1531,7 @@ export function LeadForm({ existing }: Props) {
             </Field>
             {!isInstructorUnassigned(instructorAssign.selectValue) &&
               !isOwnerInstructor(instructorAssign.selectValue) && (
-              <Field label="תעריף מדריך חי (₪)">
+              <Field label="שכר מדריך להדרכה זו (₪)">
                 <Input
                   type="number"
                   min={0}
@@ -1542,11 +1542,11 @@ export function LeadForm({ existing }: Props) {
                       fee: e.target.value,
                     }))
                   }
-                  placeholder="מתעדכן בפרופיל המדריך"
+                  placeholder="המחיר שנסגר עם המדריך"
                   dir="ltr"
                 />
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  נשמר בפרופיל המדריך ומשמש לחישוב רווח בכל ההדרכות שלו
+                  נשמר רק להדרכה זו. לאותו מדריך אפשר לקבוע שכר שונה בכל הדרכה.
                 </p>
               </Field>
             )}

@@ -328,8 +328,8 @@ export function leadDisplayPrice(lead: Lead): number {
 }
 
 /**
- * תעריף מדריך חי מפרופיל (מקור אמת).
- * דריסה להדרכה ספציפית נלקחת רק אם אין פרופיל חי זמין.
+ * שכר מדריך להדרכה: קודם המחיר שנסגר על ההדרכה עצמה.
+ * אם אין מחיר שמור להדרכה — ברירת המחדל מפרופיל המדריך.
  * יצחק — ללא עלות מדריך.
  */
 export function resolveInstructorFee(
@@ -342,6 +342,13 @@ export function resolveInstructorFee(
   if (isTripEscortLead(lead)) return 0
   if (isOwnerInstructor(lead.instructor)) return 0
 
+  if (
+    lead.instructorFeeOverride != null &&
+    Number.isFinite(lead.instructorFeeOverride)
+  ) {
+    return Math.max(0, Number(lead.instructorFeeOverride))
+  }
+
   const byId = lead.instructorId
     ? instructors.find((i) => i.id === lead.instructorId)
     : undefined
@@ -353,14 +360,6 @@ export function resolveInstructorFee(
       (i) => i.name.trim().toLowerCase() === name.toLowerCase(),
     )
     if (byName) return Math.max(0, byName.fee || 0)
-  }
-
-  // אין פרופיל — נפילה לדריסה מפורשת בהדרכה (אם קיימת)
-  if (
-    lead.instructorFeeOverride != null &&
-    Number.isFinite(lead.instructorFeeOverride)
-  ) {
-    return Math.max(0, Number(lead.instructorFeeOverride))
   }
 
   return 0

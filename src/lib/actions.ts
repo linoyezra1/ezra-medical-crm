@@ -133,7 +133,7 @@ function calcAgreedPrice(input: {
   return input.agreedPrice ?? null;
 }
 
-/** יוצר / מעדכן פרופיל מדריך ומחזיר id — תעריף חי כמקור אמת */
+/** יוצר פרופיל מדריך אם חסר. תעריף ברירת מחדל נקבע רק ביצירה — לא מעדכן שכר של הדרכות קיימות */
 export async function ensureInstructor(
   name: string,
   fee?: number | null,
@@ -147,20 +147,19 @@ export async function ensureInstructor(
       where: { name: trimmed },
     });
     if (existing) {
-      const nextFee =
-        fee != null && Number.isFinite(Number(fee))
-          ? Math.max(0, Number(fee))
-          : existing.fee;
-      const updated =
-        nextFee !== existing.fee
-          ? await prisma.instructor.update({
-              where: { id: existing.id },
-              data: { fee: nextFee, active: true },
-            })
-          : existing;
+      if (!existing.active) {
+        const updated = await prisma.instructor.update({
+          where: { id: existing.id },
+          data: { active: true },
+        });
+        return {
+          ok: true,
+          data: { id: updated.id, name: updated.name, fee: updated.fee },
+        };
+      }
       return {
         ok: true,
-        data: { id: updated.id, name: updated.name, fee: updated.fee },
+        data: { id: existing.id, name: existing.name, fee: existing.fee },
       };
     }
     const created = await prisma.instructor.create({

@@ -289,11 +289,11 @@ export interface Lead {
   /** שעת סיום HH:mm */
   endTime?: string;
   instructor?: string;
-  /** מזהה מדריך בפרופיל — מקור האמת לתעריף */
+  /** מזהה מדריך בפרופיל */
   instructorId?: string;
   /**
-   * דריסת תעריף להדרכה זו בלבד.
-   * אם לא הוגדר — משתמשים בתעריף החי מפרופיל המדריך.
+   * שכר המדריך שנסגר להדרכה זו בלבד.
+   * אם לא הוגדר — משתמשים בברירת המחדל מפרופיל המדריך.
    */
   instructorFeeOverride?: number;
   contactName?: string;
