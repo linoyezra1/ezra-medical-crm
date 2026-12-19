@@ -29,6 +29,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { UserSwitcher } from "@/components/user-switcher"
+import { NavHistoryTracker } from "@/components/nav-history-tracker"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isPublicForm || isPublicExam) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background md:max-w-lg md:py-6">
+        <NavHistoryTracker />
         <main className="flex-1 md:rounded-2xl md:border md:border-border md:bg-card md:shadow-sm">
           {children}
         </main>
@@ -109,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isInstructorLogin) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background">
+        <NavHistoryTracker />
         <main className="flex-1">{children}</main>
       </div>
     )
@@ -117,6 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isInstructorDashboard) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background md:max-w-lg">
+        <NavHistoryTracker />
         <main className="flex-1">{children}</main>
       </div>
     )
@@ -125,6 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isInstructorGate) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background md:max-w-lg md:justify-center md:py-10">
+        <NavHistoryTracker />
         <main className="flex-1 md:flex-none">{children}</main>
       </div>
     )
@@ -132,6 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-background md:flex md:overflow-x-hidden">
+      <NavHistoryTracker />
       {/* —— Desktop sidebar (RTL: start = ימין) —— */}
       <aside className="sticky top-0 z-40 hidden h-dvh w-64 flex-shrink-0 flex-col border-e border-border bg-card md:flex">
         <div className="border-b border-border px-4 py-4">

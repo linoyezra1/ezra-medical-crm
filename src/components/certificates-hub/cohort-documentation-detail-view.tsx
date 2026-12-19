@@ -1,9 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import {
-  ArrowRight,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -14,6 +12,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -311,13 +310,10 @@ export function CohortDocumentationDetailView({
         title={cohortName}
         subtitle="קבצי אקסל ותיעוד מפגשים של המחזור"
         back={
-          <Link
-            href="/certificates/cohort-docs"
-            aria-label="חזרה לתיעוד מחזורים"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground"
-          >
-            <ArrowRight className="size-5" />
-          </Link>
+          <BackButton
+            fallback="/certificates/cohort-docs"
+            label="חזרה לעמוד הקודם"
+          />
         }
         action={
           <Button

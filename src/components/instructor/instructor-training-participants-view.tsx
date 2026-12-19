@@ -1,10 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { ArrowRight, CheckCheck, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
@@ -148,13 +148,13 @@ export function InstructorTrainingParticipantsView({
           <Card className="p-4 text-center text-sm text-muted-foreground">
             אין הרשאה להדרכה זו.
           </Card>
-          <Link
-            href={`/instructor/${token}`}
-            className="mt-3 inline-flex items-center gap-2 text-sm text-primary"
+          <BackButton
+            fallback={`/instructor/${token}`}
+            className="mt-3 h-auto w-auto gap-2 rounded-none bg-transparent px-0 text-sm text-primary"
           >
             <ArrowRight className="size-4" />
             חזרה להדרכות
-          </Link>
+          </BackButton>
         </div>
       </div>
     )
@@ -173,13 +173,13 @@ export function InstructorTrainingParticipantsView({
 
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
-          <Link
-            href={`/instructor/${token}`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm"
+          <BackButton
+            fallback={`/instructor/${token}`}
+            className="h-auto w-auto gap-1.5 rounded-xl border border-border bg-transparent px-3 py-2 text-sm"
           >
             <ArrowRight className="size-4" />
             חזרה
-          </Link>
+          </BackButton>
           <Button
             type="button"
             variant="outline"

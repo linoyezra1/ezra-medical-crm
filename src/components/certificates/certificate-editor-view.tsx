@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import {
   useCallback,
   useEffect,
@@ -10,7 +9,6 @@ import {
   useState,
 } from "react"
 import {
-  ArrowRight,
   Bold,
   ImagePlus,
   Loader2,
@@ -24,6 +22,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -324,20 +323,7 @@ export function CertificateEditorView() {
       <PageHeader
         title="עריכת תעודה"
         subtitle="4 תבניות לפי סוג הפקה — רגיל / רענון / BLS / משיטים"
-        back={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            nativeButton={false}
-            className="size-9 rounded-xl"
-            render={
-              <Link href="/certificates" aria-label="חזרה לניהול תעודות">
-                <ArrowRight className="size-5" />
-              </Link>
-            }
-          />
-        }
+        back={<BackButton fallback="/certificates" label="חזרה לעמוד הקודם" />}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button

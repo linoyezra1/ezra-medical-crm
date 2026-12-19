@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  ArrowRight,
   ChevronLeft,
   FolderArchive,
   Plus,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -191,15 +191,7 @@ export function CohortDocumentationView() {
       <PageHeader
         title="תיעוד מחזורים וקבצים"
         subtitle="ארכיון קבצי Excel ותיעוד מפגשים לפי מחזור"
-        back={
-          <Link
-            href="/certificates"
-            aria-label="חזרה לניהול תעודות"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground"
-          >
-            <ArrowRight className="size-5" />
-          </Link>
-        }
+        back={<BackButton fallback="/certificates" label="חזרה לעמוד הקודם" />}
         action={
           <Button
             type="button"

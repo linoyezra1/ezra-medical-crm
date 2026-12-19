@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useState } from "react"
 import {
   ArrowRight,
@@ -21,6 +20,7 @@ import {
   Wallet,
 } from "lucide-react"
 import { toast } from "sonner"
+import { BackButton, useAppBack } from "@/components/back-button"
 import { TraineeImportDialog } from "@/components/clients/trainee-import-dialog"
 import { InstructorAssignmentWidget } from "@/components/instructors/instructor-assignment-widget"
 import { LeadStatusBadge } from "@/components/status-badge"
@@ -74,7 +74,7 @@ export function LeadDetailView({
   leadId: string
   embedded?: boolean
 }) {
-  const router = useRouter()
+  const goBack = useAppBack("/leads")
   const { getLead, settings } = useApp()
   const lead = getLead(leadId)
   const tripEscort = lead ? isTripEscortLead(lead) : false
@@ -93,9 +93,9 @@ export function LeadDetailView({
     return (
       <div className="p-8 text-center text-sm text-muted-foreground">
         הליד לא נמצא.{" "}
-        <Link href="/leads" className="text-primary underline">
-          חזרה לרשימה
-        </Link>
+        <button type="button" onClick={goBack} className="text-primary underline">
+          חזרה לעמוד הקודם
+        </button>
       </div>
     )
   }
@@ -170,29 +170,31 @@ export function LeadDetailView({
           {/* —— Expanded action header (separated from tabs) —— */}
           <header className="border-b border-slate-200/80 bg-slate-50/90 px-5 py-4 shadow-sm backdrop-blur-md md:px-6 md:py-5 lg:px-5 lg:py-2.5">
             {embedded && (
-              <Link
-                href="/leads"
+              <button
+                type="button"
+                onClick={goBack}
                 className="mb-3 hidden w-fit items-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-secondary md:inline-flex lg:mb-1.5 lg:px-3 lg:py-1.5 lg:text-xs"
               >
                 <ArrowRight className="size-4 shrink-0" />
-                חזרה לכלל הלידים וההדרכות
-              </Link>
+                חזרה לעמוד הקודם
+              </button>
             )}
 
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 {embedded ? (
-                  <Link
-                    href="/leads"
-                    aria-label="חזרה לרשימה"
+                  <button
+                    type="button"
+                    onClick={goBack}
+                    aria-label="חזרה לעמוד הקודם"
                     className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-secondary-foreground shadow-sm md:hidden"
                   >
                     <ArrowRight className="size-5" />
-                  </Link>
+                  </button>
                 ) : (
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={goBack}
             aria-label="חזרה"
                     className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-secondary-foreground shadow-sm lg:mt-0 lg:size-9"
                   >

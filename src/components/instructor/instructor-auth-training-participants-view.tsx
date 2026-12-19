@@ -1,10 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import Link from "next/link"
 import { ArrowRight, Loader2, RefreshCw, UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { fetchLeadParticipants } from "@/lib/actions"
@@ -49,13 +49,13 @@ export function InstructorAuthTrainingParticipantsView({
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center justify-between gap-2">
-          <Link
-            href="/instructor/dashboard"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
+          <BackButton
+            fallback="/instructor/dashboard"
+            className="h-auto w-auto gap-1.5 rounded-none bg-transparent px-0 text-sm font-medium text-primary"
           >
             <ArrowRight className="size-4" />
             חזרה
-          </Link>
+          </BackButton>
           <Button
             type="button"
             size="icon"

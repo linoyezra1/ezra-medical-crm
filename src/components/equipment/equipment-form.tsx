@@ -2,9 +2,9 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowRight } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -60,11 +60,7 @@ export function EquipmentForm() {
     <div>
       <PageHeader
         title="עסקת ציוד חדשה"
-        back={
-          <Button variant="ghost" size="icon" onClick={() => router.back()}>
-            <ArrowRight className="size-5" />
-          </Button>
-        }
+        back={<BackButton fallback="/equipment" />}
       />
 
       <div className="space-y-4 p-4">

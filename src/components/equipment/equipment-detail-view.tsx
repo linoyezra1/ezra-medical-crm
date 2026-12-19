@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-import { ArrowRight, Check, MessageCircle, Phone } from "lucide-react"
+import { Check, MessageCircle, Phone } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { StatusBadge } from "@/components/status-badge"
 import { Button } from "@/components/ui/button"
 import { useApp } from "@/lib/store"
@@ -16,7 +16,6 @@ import {
 } from "@/lib/types"
 
 export function EquipmentDetailView({ id }: { id: string }) {
-  const router = useRouter()
   const { equipment, updateEquipment, getClient } = useApp()
   const deal = equipment.find((e) => e.id === id)
   const [busy, setBusy] = useState(false)
@@ -26,11 +25,7 @@ export function EquipmentDetailView({ id }: { id: string }) {
       <div>
         <PageHeader
           title="עסקה לא נמצאה"
-          back={
-            <Button variant="ghost" size="icon" onClick={() => router.push("/equipment")}>
-              <ArrowRight className="size-5" />
-            </Button>
-          }
+          back={<BackButton fallback="/equipment" />}
         />
       </div>
     )
@@ -53,11 +48,7 @@ export function EquipmentDetailView({ id }: { id: string }) {
       <PageHeader
         title={deal.title}
         subtitle={client?.name}
-        back={
-          <Button variant="ghost" size="icon" onClick={() => router.push("/equipment")}>
-            <ArrowRight className="size-5" />
-          </Button>
-        }
+        back={<BackButton fallback="/equipment" />}
       />
 
       <div className="space-y-4 p-4">

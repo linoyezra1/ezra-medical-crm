@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AccountBackLink } from "@/components/account-back-link";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/utils";
 import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/constants";
@@ -24,9 +25,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/leads" className="text-xs font-semibold text-[var(--brand)]">
-          ← חזרה
-        </Link>
+        <AccountBackLink />
         <h1 className="mt-1 text-2xl font-extrabold">{account.name}</h1>
         <p className="text-sm text-[var(--muted)]">
           {account.classification === "returning" ? "לקוח חוזר" : "לקוח חדש"}

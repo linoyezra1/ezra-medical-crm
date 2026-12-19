@@ -2,9 +2,7 @@
 
 import { useMemo } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import {
-  ArrowRight,
   Boxes,
   ChevronLeft,
   GraduationCap,
@@ -13,14 +11,13 @@ import {
   User,
 } from "lucide-react"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { StatusBadge } from "@/components/status-badge"
-import { Button } from "@/components/ui/button"
 import { formatLeadCourseType } from "@/lib/course-type"
 import { useApp } from "@/lib/store"
 import { formatCurrency, formatDate, formatPhone } from "@/lib/helpers"
 
 export function ClientDetailView({ id }: { id: string }) {
-  const router = useRouter()
   const { getClient, leads, equipment } = useApp()
   const client = getClient(id)
 
@@ -44,11 +41,7 @@ export function ClientDetailView({ id }: { id: string }) {
       <div>
         <PageHeader
           title="לקוח לא נמצא"
-          back={
-            <Button variant="ghost" size="icon" onClick={() => router.push("/clients")}>
-              <ArrowRight className="size-5" />
-            </Button>
-          }
+          back={<BackButton fallback="/clients" />}
         />
         <p className="p-8 text-center text-sm text-muted-foreground">הלקוח המבוקש אינו קיים.</p>
       </div>
@@ -60,11 +53,7 @@ export function ClientDetailView({ id }: { id: string }) {
       <PageHeader
         title={client.name}
         subtitle={client.city}
-        back={
-          <Button variant="ghost" size="icon" onClick={() => router.push("/clients")}>
-            <ArrowRight className="size-5" />
-          </Button>
-        }
+        back={<BackButton fallback="/clients" />}
       />
 
       <div className="space-y-4 p-4">

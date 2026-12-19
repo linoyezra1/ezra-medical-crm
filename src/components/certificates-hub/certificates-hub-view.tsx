@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { CertificatesBulkBar } from "@/components/certificates-hub/certificates-bulk-bar"
 import {
   CERT_HUB_ALL_TRAININGS,
@@ -255,6 +256,11 @@ export function CertificatesHubView({ archive = false }: { archive?: boolean }) 
           archive
             ? "תעודות שדיגיטלית ופיזית סומנו כהושלמו"
             : "מודול ניסיוני — ריכוז זכאים לפי גוף מסמיך ומחזורי הפקה"
+        }
+        back={
+          archive ? (
+            <BackButton fallback="/certificates" label="חזרה לעמוד הקודם" />
+          ) : undefined
         }
         action={
           <div className="flex items-center gap-2">

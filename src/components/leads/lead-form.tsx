@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowRight, Check, ContactRound, Loader2 } from "lucide-react"
+import { Check, ContactRound, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
+import { BackButton } from "@/components/back-button"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -637,7 +638,7 @@ export function LeadForm({ existing }: Props) {
         const ok = await updateLead(existing.id, payload)
         if (!ok) return
         toast.success("השינויים נשמרו בהצלחה")
-        router.push(`/leads/${existing.id}`)
+        router.replace(`/leads/${existing.id}`)
         return
       }
 
@@ -670,15 +671,10 @@ export function LeadForm({ existing }: Props) {
               : "מלא את הפרטים"
         }
         back={
-          <button
-            type="button"
-            onClick={() => router.back()}
-            aria-label="חזרה"
+          <BackButton
+            fallback={existing ? `/leads/${existing.id}` : "/leads"}
             disabled={saving}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground disabled:opacity-50"
-          >
-            <ArrowRight className="size-5" />
-          </button>
+          />
         }
         action={
           saving ? (
