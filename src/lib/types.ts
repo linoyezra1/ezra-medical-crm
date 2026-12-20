@@ -143,6 +143,8 @@ export interface Participant {
   paymentReceivedBy?: string;
   paymentReceiptIssued?: boolean;
   source?: string;
+  /** מי הכניס את המשתתף להדרכה */
+  addedBy?: string;
   /** הערות פנימיות */
   notes?: string;
   /** תעודות דרך מי */
@@ -214,6 +216,9 @@ export interface TraineeTrainingRef {
   courseDate?: string;
   courseType?: string;
   courseCategory?: string;
+  source?: string;
+  addedBy?: string;
+  addedByLabel?: string;
 }
 
 export interface Trainee {

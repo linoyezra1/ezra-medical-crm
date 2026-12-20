@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Award,
   Bell,
   Boxes,
   CalendarDays,
   Contact,
+  Globe,
   GraduationCap,
   HelpCircle,
   LayoutGrid,
@@ -30,6 +31,7 @@ import {
 } from "@/components/ui/sheet"
 import { UserSwitcher } from "@/components/user-switcher"
 import { NavHistoryTracker } from "@/components/nav-history-tracker"
+import { countNewWebsiteLeads } from "@/lib/website-lead-actions"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
@@ -50,6 +52,7 @@ type NavItem = {
 
 const MORE: NavItem[] = [
   { href: "/inquiries", label: "מתעניינים", icon: UserPlus },
+  { href: "/website-leads", label: "מתעניינים מהאתר", icon: Globe },
   { href: "/outreach-leads", label: "לידים לשיווק", icon: MessageCircle },
   { href: "/reminders", label: "תזכורות", icon: Bell },
   { href: "/quick-actions", label: "פעולות מהירות", icon: Zap },
@@ -87,6 +90,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { settings } = useApp()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [websiteNewCount, setWebsiteNewCount] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    void countNewWebsiteLeads().then((count) => {
+      if (!cancelled) setWebsiteNewCount(count)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [pathname])
   const isPublicForm = pathname.startsWith("/p/")
   const isPublicExam = pathname === "/exam" || pathname.startsWith("/exam/")
   const isInstructorLogin = pathname === "/instructor/login"
@@ -166,7 +180,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon className="size-5 shrink-0" strokeWidth={active ? 2.2 : 1.8} />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {"badge" in item && item.badge ? (
+                {item.href === "/website-leads" && websiteNewCount > 0 ? (
+                  <span className="shrink-0 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                    {websiteNewCount}
+                  </span>
+                ) : "badge" in item && item.badge ? (
                   <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900">
                     {item.badge}
                   </span>
@@ -238,7 +256,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       >
                         <Icon className="size-7 text-primary" strokeWidth={1.8} />
                         <span className="leading-tight">{item.label}</span>
-                        {item.badge ? (
+                        {item.href === "/website-leads" && websiteNewCount > 0 ? (
+                          <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                            {websiteNewCount}
+                          </span>
+                        ) : item.badge ? (
                           <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900">
                             {item.badge}
                           </span>

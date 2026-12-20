@@ -971,6 +971,9 @@ export function TraineesPanel() {
                                                 leadDateById.get(tr.leadId)
                                                   ? ` · ${tr.courseDate || leadDateById.get(tr.leadId)}`
                                                   : ""}
+                                                {tr.addedByLabel
+                                                  ? ` · ${tr.addedByLabel}`
+                                                  : ""}
                                               </span>
                                             </p>
                                           ))}
@@ -1110,6 +1113,7 @@ export function TraineesPanel() {
                             {tr.courseCategory
                               ? ` · ${formatLeadCategory(tr.courseCategory)}`
                               : ""}
+                            {tr.addedByLabel ? ` · ${tr.addedByLabel}` : ""}
                           </span>
                         </p>
                       ))}

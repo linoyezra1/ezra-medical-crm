@@ -5,6 +5,7 @@ import {
   TRAINING_SALE_PAID,
   TRAINING_SALE_PENDING_PAYMENT,
 } from "@/lib/payment"
+import { formatInJerusalem } from "@/lib/timezone"
 
 /** סוגי תשלום ביומן השטוח */
 export const PAYMENT_TRANSACTION_TYPES = [
@@ -51,6 +52,13 @@ export const PAYMENT_LEDGER_ELIGIBLE_COURSE_STATUSES = [
   "closed_won",
 ] as const
 
+/** סטטוסים שבהם ההדרכה כבר סומנה כבוצעה — גם בלי תאריך */
+const TRAINING_ALREADY_HELD_STATUSES = [
+  "certificates_pending",
+  "completed",
+  "closed_won",
+] as const
+
 export function isLeadEligibleForPaymentLedger(
   courseStatus: string | null | undefined,
 ): boolean {
@@ -58,6 +66,33 @@ export function isLeadEligibleForPaymentLedger(
   return (PAYMENT_LEDGER_ELIGIBLE_COURSE_STATUSES as readonly string[]).includes(
     s,
   )
+}
+
+/** תאריך ההדרכה כבר הגיע (היום או בעבר, לפי שעון ישראל) */
+export function trainingDateHasOccurred(
+  scheduledStart: Date | string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!scheduledStart) return false
+  const trainingDate = formatInJerusalem(scheduledStart).date
+  const today = formatInJerusalem(now).date
+  if (!trainingDate || !today) return false
+  return trainingDate <= today
+}
+
+/**
+ * «ממתין לתשלום» ביומן: רק הדרכה שנסגרה ביומן,
+ * ורק אחרי שתאריך ההדרכה הגיע (או שההדרכה כבר סומנה כבוצעה).
+ */
+export function isPendingPaymentVisibleForLead(input: {
+  courseStatus?: string | null
+  scheduledStart?: Date | string | null
+  now?: Date
+}): boolean {
+  if (!isLeadEligibleForPaymentLedger(input.courseStatus)) return false
+  if (trainingDateHasOccurred(input.scheduledStart, input.now)) return true
+  const status = (input.courseStatus || "").trim()
+  return (TRAINING_ALREADY_HELD_STATUSES as readonly string[]).includes(status)
 }
 
 export type PaymentTransaction = {

@@ -40,7 +40,7 @@ import {
   buildParticipantTransaction,
   buildSaleTransaction,
   buildTrainingBaseTransaction,
-  isLeadEligibleForPaymentLedger,
+  isPendingPaymentVisibleForLead,
   PAYMENT_LEDGER_ELIGIBLE_COURSE_STATUSES,
   sortPaymentTransactions,
   type PaymentTransaction,
@@ -1607,6 +1607,7 @@ export async function addParticipant(
 
   // ת״ז ייחודית בהדרכה — אם כבר קיים, ממלאים חסרים בלבד (לא דורסים נתונים תקינים)
   if (isUsableParticipantIdNumber(id)) {
+    const actor = await getActiveCrmUser();
     const result = await upsertParticipantOnLead({
       leadId,
       mergeMode: "preferExisting",
@@ -1616,6 +1617,7 @@ export async function addParticipant(
         phone: phone || undefined,
         email: email || undefined,
         source: "manual",
+        addedBy: actor,
       },
     });
     revalidatePath(`/leads/${leadId}`);
@@ -1645,6 +1647,7 @@ export async function addParticipant(
   }
 
   // בלי ת״ז תקינה — יצירה רגילה (אין מפתח dedupe)
+  const actor = await getActiveCrmUser();
   await prisma.participant.create({
     data: {
       leadId,
@@ -1652,6 +1655,8 @@ export async function addParticipant(
       idNumber: id,
       phone: phone || null,
       email: email || null,
+      source: "manual",
+      addedBy: actor,
     },
   });
   const lead = await prisma.lead.findUnique({ where: { id: leadId } });
@@ -1736,6 +1741,7 @@ export async function addExternalParticipant(input: {
   }
 
   if (isUsableParticipantIdNumber(id)) {
+    const actor = await getActiveCrmUser()
     const result = await upsertParticipantOnLead({
       leadId: input.leadId,
       mergeMode: "preferExisting",
@@ -1752,6 +1758,7 @@ export async function addExternalParticipant(input: {
         agreedPrice: participantData.agreedPrice,
         certifyingBody: certifyingBody,
         source: "manual",
+        addedBy: actor,
       },
     })
     if (
@@ -1775,10 +1782,13 @@ export async function addExternalParticipant(input: {
     }
   }
 
+  const actor = await getActiveCrmUser()
   const created = await prisma.participant.create({
     data: {
       leadId: input.leadId,
       ...participantData,
+      source: "manual",
+      addedBy: actor,
     },
   })
   await syncParticipantContactToTrainee(created)
@@ -2045,6 +2055,7 @@ export async function getAllPaymentTransactionsAction(): Promise<
                 fullName: true,
                 activityType: true,
                 courseStatus: true,
+                scheduledStart: true,
               },
             },
           },
@@ -2068,7 +2079,12 @@ export async function getAllPaymentTransactionsAction(): Promise<
             participant: { select: { fullName: true } },
             reportedByInstructor: { select: { name: true } },
             lead: {
-              select: { id: true, fullName: true, courseStatus: true },
+              select: {
+                id: true,
+                fullName: true,
+                courseStatus: true,
+                scheduledStart: true,
+              },
             },
           },
           orderBy: { createdAt: "desc" },
@@ -2094,6 +2110,7 @@ export async function getAllPaymentTransactionsAction(): Promise<
             paymentReceivedBy: true,
             createdAt: true,
             scheduledStart: true,
+            courseStatus: true,
             leadPayments: {
               select: {
                 id: true,
@@ -2165,11 +2182,14 @@ export async function getAllPaymentTransactionsAction(): Promise<
         leadName: p.lead?.fullName ?? null,
       })
       if (!row) continue
-      // ממתין בלבד — רק בהדרכות שנסגרו ביומן; תשלום חלקי / שולם תמיד מוצגים
+      // ממתין בלבד — הדרכה שנסגרה ביומן ותאריך ההדרכה כבר הגיע; שולם/חלקי תמיד מוצגים
       if (
         row.paymentStatus === "pending" &&
         p.lead &&
-        !isLeadEligibleForPaymentLedger(p.lead.courseStatus)
+        !isPendingPaymentVisibleForLead({
+          courseStatus: p.lead.courseStatus,
+          scheduledStart: p.lead.scheduledStart,
+        })
       ) {
         continue
       }
@@ -2193,7 +2213,10 @@ export async function getAllPaymentTransactionsAction(): Promise<
       if (
         row.paymentStatus === "pending" &&
         s.lead &&
-        !isLeadEligibleForPaymentLedger(s.lead.courseStatus)
+        !isPendingPaymentVisibleForLead({
+          courseStatus: s.lead.courseStatus,
+          scheduledStart: s.lead.scheduledStart,
+        })
       ) {
         continue
       }
@@ -2229,6 +2252,16 @@ export async function getAllPaymentTransactionsAction(): Promise<
         createdAt: lead.createdAt,
         trainingDate: lead.scheduledStart,
       })
+      if (
+        row &&
+        row.paymentStatus === "pending" &&
+        !isPendingPaymentVisibleForLead({
+          courseStatus: lead.courseStatus,
+          scheduledStart: lead.scheduledStart,
+        })
+      ) {
+        continue
+      }
       if (row) rows.push(row)
     }
 
@@ -3428,6 +3461,7 @@ export async function createTraineeManual(data: {
 
     const idNumber = trainee.idNumber;
     if (idNumberRaw && isUsableParticipantIdNumber(idNumberRaw)) {
+      const actor = await getActiveCrmUser();
       const result = await upsertParticipantOnLead({
         leadId,
         mergeMode: "preferExisting",
@@ -3439,10 +3473,12 @@ export async function createTraineeManual(data: {
           traineeId: trainee.id,
           attended: true,
           source: "manual",
+          addedBy: actor,
         },
       });
       participantId = result.participantId;
     } else {
+      const actor = await getActiveCrmUser();
       const created = await prisma.participant.create({
         data: {
           leadId,
@@ -3452,6 +3488,8 @@ export async function createTraineeManual(data: {
           phone: phone || null,
           email: email || null,
           attended: true,
+          source: "manual",
+          addedBy: actor,
         },
       });
       participantId = created.id;
@@ -3534,6 +3572,7 @@ export async function bulkImportTrainees(
         const kit =
           row.interestedInFirstAidKit?.trim() || null;
         if (idNumber && isUsableParticipantIdNumber(idNumber)) {
+          const actor = await getActiveCrmUser();
           await upsertParticipantOnLead({
             leadId,
             mergeMode: "preferExisting",
@@ -3550,10 +3589,12 @@ export async function bulkImportTrainees(
               traineeId: trainee.id,
               attended: true,
               source: "import",
+              addedBy: actor,
             },
           });
         } else {
           const savedIdNumber = trainee.idNumber;
+          const actor = await getActiveCrmUser();
           await prisma.participant.create({
             data: {
               leadId,
@@ -3569,6 +3610,7 @@ export async function bulkImportTrainees(
               kitInterest: kit,
               attended: true,
               source: "import",
+              addedBy: actor,
             },
           });
         }
@@ -3620,6 +3662,7 @@ export async function assignTraineesToLead(
 
   let linked = 0;
   let skipped = 0;
+  const actor = await getActiveCrmUser();
 
   for (const t of trainees) {
     const existing = await findParticipantOnLeadByIdNumber(
@@ -3647,6 +3690,8 @@ export async function assignTraineesToLead(
         phone: t.phone,
         email: t.email,
         attended: true,
+        source: "manual",
+        addedBy: actor,
         certifyingBody:
           normalizeCertifyingBody(
             (t as { certifyingBody?: string | null }).certifyingBody,

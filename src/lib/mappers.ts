@@ -20,6 +20,7 @@ import { resolveLeadCertifyingBody, normalizeCertifyingBody } from "@/lib/certif
 import { currentStockOf } from "@/lib/inventory-stock";
 import { parseSessionsJson, type TrainingSessionSlot } from "@/lib/payment";
 import { formatInJerusalem } from "@/lib/timezone";
+import { formatParticipantAddedByLabel } from "@/lib/participant-added-by";
 import {
   parseAssignedSessionIds,
   parseTripBillingJson,
@@ -260,6 +261,7 @@ export function mapLead(db: DbLeadFull): Lead {
       ),
       source:
         (p as { source?: string | null }).source || "manual",
+      addedBy: (p as { addedBy?: string | null }).addedBy || undefined,
       notes: (p as { notes?: string | null }).notes || undefined,
       certifyingBody:
         normalizeCertifyingBody(
@@ -541,23 +543,31 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
       }
       return Object.keys(out).length ? out : undefined
     })(),
-    trainings: (db.participants || []).map((p) => ({
-      participantId: p.id,
-      leadId: p.leadId,
-      leadName: p.lead?.fullName || "הדרכה",
-      organizerName: p.organizerName || undefined,
-      courseDate: p.courseDate || undefined,
-      courseType:
-        (p.courseType || "").trim() ||
-        p.lead?.courseTypeOther ||
-        p.lead?.courseType ||
-        undefined,
-      courseCategory:
-        (p.courseCategory || "").trim() ||
-        p.lead?.courseCategoryOther ||
-        p.lead?.courseCategory ||
-        undefined,
-    })),
+    trainings: (db.participants || []).map((p) => {
+      const source = (p as { source?: string | null }).source || undefined
+      const addedBy = (p as { addedBy?: string | null }).addedBy || undefined
+      return {
+        participantId: p.id,
+        leadId: p.leadId,
+        leadName: p.lead?.fullName || "הדרכה",
+        organizerName: p.organizerName || undefined,
+        courseDate: p.courseDate || undefined,
+        courseType:
+          (p.courseType || "").trim() ||
+          p.lead?.courseTypeOther ||
+          p.lead?.courseType ||
+          undefined,
+        courseCategory:
+          (p.courseCategory || "").trim() ||
+          p.lead?.courseCategoryOther ||
+          p.lead?.courseCategory ||
+          undefined,
+        source,
+        addedBy,
+        addedByLabel:
+          formatParticipantAddedByLabel({ addedBy, source }) || undefined,
+      }
+    }),
     createdAt: db.createdAt.toISOString(),
     updatedAt: db.updatedAt.toISOString(),
   };

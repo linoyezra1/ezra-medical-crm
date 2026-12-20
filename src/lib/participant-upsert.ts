@@ -25,6 +25,8 @@ export type ParticipantUpsertFields = {
   shippingHouseNo?: string | null
   shippingZip?: string | null
   source?: string | null
+  /** מי הכניס — נשמר רק ביצירה, לא בדריסה בעדכון */
+  addedBy?: string | null
   isExternal?: boolean
   isLead?: boolean
   courseType?: string | null
@@ -310,6 +312,7 @@ export async function upsertParticipantOnLead(opts: {
         attended?: boolean
         traineeId?: string | null
       }),
+      addedBy: opts.data.addedBy?.trim() || null,
     },
   })
 
