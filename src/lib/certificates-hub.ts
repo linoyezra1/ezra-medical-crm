@@ -118,14 +118,135 @@ export function resolvePhysicalCertStatus(opts: {
   return stored || DEFAULT_CERT_STATUS
 }
 
-/** ערך אמת מדגל DB / תא Sheets: true, "TRUE", "true", 1 */
+const CERTIFICATE_FLAG_TRUE_TOKENS = new Set([
+  "true",
+  "yes",
+  "1",
+  "v",
+  "✓",
+  "כן",
+])
+
+function normalizeCertificateFlagToken(value: unknown): string {
+  return String(value ?? "")
+    .replace(/[\u0591-\u05C7\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .trim()
+    .toLowerCase()
+}
+
+/** ערך אמת מדגל DB / תא Sheets: true, "TRUE", "כן", 1 */
 export function isCertificateFlagTrue(value: unknown): boolean {
   if (value === true || value === 1) return true
-  if (typeof value === "string") {
-    const s = value.trim().toLowerCase()
-    return s === "true" || s === "yes" || s === "1" || s === "כן" || s === "v"
+  if (value === false || value === 0 || value == null) return false
+  return CERTIFICATE_FLAG_TRUE_TOKENS.has(normalizeCertificateFlagToken(value))
+}
+
+export type ExternalCertifierStatusMatch = {
+  storedLabel: string
+  displayLabel: string
+  completed: boolean
+}
+
+function normalizeCertStatusText(value: unknown): string {
+  return String(value ?? "")
+    .replace(/[\u0591-\u05C7\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/** סטטוסי ניתאי/יוסי מהשיטס — ממתין בכתום, הונפק ונשלח בירוק */
+export function matchExternalCertifierStatus(
+  value: unknown,
+): ExternalCertifierStatusMatch | null {
+  const text = normalizeCertStatusText(value)
+  if (!text) return null
+
+  const nitai =
+    text.includes("תעודות מניתאי") ||
+    text.includes("תעודות מ ניתאי") ||
+    /^ניתאי\s*-/.test(text)
+  const yossi =
+    text.includes("תעודות מיוסי") ||
+    text.includes("תעודות מ יוסי") ||
+    /^יוסי\s*-/.test(text)
+  if (!nitai && !yossi) return null
+
+  const pending = text.includes("ממתין")
+  const issued =
+    !pending &&
+    (text.includes("הונפק") ||
+      text.includes("הונפקה") ||
+      text.includes("הנופק") ||
+      text.includes("נשלח"))
+
+  if (nitai && pending) {
+    return {
+      storedLabel: "תעודות מניתאי ממתין",
+      displayLabel: "תעודות מניתאי ממתין",
+      completed: false,
+    }
   }
-  return false
+  if (yossi && pending) {
+    return {
+      storedLabel: "תעודות מיוסי ממתין",
+      displayLabel: "תעודות מיוסי ממתין",
+      completed: false,
+    }
+  }
+  if (nitai && issued) {
+    return {
+      storedLabel: "תעודות מניתאי הונפק ונשלח",
+      displayLabel: "ניתאי - הונפק ונשלח",
+      completed: true,
+    }
+  }
+  if (yossi && issued) {
+    return {
+      storedLabel: "תעודות מיוסי הונפק ונשלח",
+      displayLabel: "יוסי - הונפק ונשלח",
+      completed: true,
+    }
+  }
+  return null
+}
+
+export function isExternalCertifierSheetValue(value: unknown): boolean {
+  return Boolean(matchExternalCertifierStatus(value))
+}
+
+export type CertificateBadgeTone = "done" | "waiting" | "pending"
+
+export function resolveCertificateBadgeDisplay(opts: {
+  kind: "digital" | "physical"
+  done: unknown
+  statusLabel?: string | null
+}): { text: string; tone: CertificateBadgeTone } {
+  const match = matchExternalCertifierStatus(opts.statusLabel)
+  if (match?.completed) {
+    return { text: match.displayLabel, tone: "done" }
+  }
+  if (match && !match.completed) {
+    return { text: match.displayLabel, tone: "waiting" }
+  }
+  if (isCertificateFlagTrue(opts.done)) {
+    return {
+      text: opts.kind === "digital" ? "הונפקה" : "הודפסה",
+      tone: "done",
+    }
+  }
+  return {
+    text: opts.kind === "digital" ? "טרם הונפקה" : "טרם הודפסה",
+    tone: "pending",
+  }
+}
+
+export function pickCertStatusLabel(
+  labels: Array<string | null | undefined>,
+): string | undefined {
+  const cleaned = labels.map((label) => String(label || "").trim()).filter(Boolean)
+  const external = cleaned.find((label) => matchExternalCertifierStatus(label))
+  return external || cleaned.at(-1)
 }
 
 /** תעודה דיגיטלית הושלמה — רק לפי דגל (לא לפי טקסט סטטוס) */

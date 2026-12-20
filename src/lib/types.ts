@@ -125,6 +125,10 @@ export interface Participant {
   traineeId?: string;
   /** קישור PDF לתעודה מ-Google Sheets (עמודה N) */
   certificateUrl?: string;
+  /** סטטוס תעודה דיגיטלית מהשיטס / מודול התעודות */
+  digitalCertStatus?: string;
+  /** סטטוס תעודה פיזית מהשיטס / מודול התעודות */
+  physicalCertStatus?: string;
   /** משתתף חיצוני / מצטרף נוסף */
   isExternal?: boolean;
   /** ליד/אופציה — לא נספר בסכום הפעיל של ההדרכה */
@@ -231,6 +235,10 @@ export interface Trainee {
   isExternal?: boolean;
   certificateEmailSent: boolean;
   certificateCardPrinted: boolean;
+  /** תווית סטטוס דיגיטלי לתצוגה (למשל תעודות מניתאי ממתין) */
+  digitalCertStatus?: string;
+  /** תווית סטטוס פיזי לתצוגה */
+  physicalCertStatus?: string;
   certificateUrl?: string;
   notes?: string;
   /** תעודות דרך מי */

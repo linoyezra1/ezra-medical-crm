@@ -1450,6 +1450,9 @@ export function ParticipantsSection({
                               <CertificateStatusBadge
                                 kind="digital"
                                 done={digitalDone}
+                                statusLabel={
+                                  p.digitalCertStatus || trainee?.digitalCertStatus
+                                }
                               />
                             </div>
                           </td>
@@ -1458,6 +1461,10 @@ export function ParticipantsSection({
                               <CertificateStatusBadge
                                 kind="physical"
                                 done={physicalDone}
+                                statusLabel={
+                                  p.physicalCertStatus ||
+                                  trainee?.physicalCertStatus
+                                }
                               />
                             </div>
                           </td>
@@ -1822,6 +1829,12 @@ export function ParticipantsSection({
                             physicalDone={isCertificateFlagTrue(
                               trainee?.certificateCardPrinted,
                             )}
+                            digitalStatus={
+                              p.digitalCertStatus || trainee?.digitalCertStatus
+                            }
+                            physicalStatus={
+                              p.physicalCertStatus || trainee?.physicalCertStatus
+                            }
                           />
                         )
                       })()}

@@ -2,7 +2,10 @@
 
 import { CheckCircle2, Clock } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
-import { isCertificateFlagTrue } from "@/lib/certificates-hub"
+import {
+  isCertificateFlagTrue,
+  resolveCertificateBadgeDisplay,
+} from "@/lib/certificates-hub"
 import { cn } from "@/lib/utils"
 
 export type CertificateKind = "digital" | "physical"
@@ -20,35 +23,50 @@ const LABELS = {
   },
 } as const
 
-/** תג סטטוס ויזואלי — ירוק אם הונפק/הודפס, אפור אם ממתין */
+/** תג סטטוס ויזואלי — ירוק להונפק, כתום לממתין אצל ניתאי/יוסי, אפור אם טרם */
 export function CertificateStatusBadge({
   kind,
   done,
+  statusLabel,
   className,
 }: {
   kind: CertificateKind
   done: unknown
+  statusLabel?: string | null
   className?: string
 }) {
   const label = LABELS[kind]
-  const isDone = isCertificateFlagTrue(done)
+  const display = resolveCertificateBadgeDisplay({
+    kind,
+    done,
+    statusLabel,
+  })
+  const isDone = display.tone === "done"
+  const isWaiting = display.tone === "waiting"
   return (
     <span
       className={cn(
         "inline-flex max-w-full items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-semibold leading-tight",
         isDone
           ? "bg-emerald-50 text-emerald-800"
-          : "bg-secondary text-muted-foreground",
+          : isWaiting
+            ? "bg-orange-50 text-orange-800"
+            : "bg-secondary text-muted-foreground",
         className,
       )}
-      title={`${label.title}: ${isDone ? label.done : label.pending}`}
+      title={`${label.title}: ${display.text}`}
     >
       {isDone ? (
         <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />
       ) : (
-        <Clock className="size-3.5 shrink-0 opacity-70" />
+        <Clock
+          className={cn(
+            "size-3.5 shrink-0",
+            isWaiting ? "text-orange-600" : "opacity-70",
+          )}
+        />
       )}
-      <span className="truncate">{isDone ? label.done : label.pending}</span>
+      <span className="truncate">{display.text}</span>
     </span>
   )
 }
@@ -57,23 +75,34 @@ export function CertificateStatusBadge({
 export function CertificateStatusRow({
   kind,
   done,
+  statusLabel,
   onToggle,
   disabled,
 }: {
   kind: CertificateKind
   done: unknown
+  statusLabel?: string | null
   onToggle?: (next: boolean) => void
   disabled?: boolean
 }) {
   const label = LABELS[kind]
-  const isDone = isCertificateFlagTrue(done)
+  const display = resolveCertificateBadgeDisplay({
+    kind,
+    done,
+    statusLabel,
+  })
+  const isDone = display.tone === "done" || isCertificateFlagTrue(done)
   const interactive = Boolean(onToggle) && !disabled
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/30 px-3 py-2.5">
       <div className="min-w-0 space-y-1">
         <p className="text-xs font-semibold text-foreground">{label.title}</p>
-        <CertificateStatusBadge kind={kind} done={isDone} />
+        <CertificateStatusBadge
+          kind={kind}
+          done={done}
+          statusLabel={statusLabel}
+        />
       </div>
       {interactive ? (
         <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
@@ -82,7 +111,7 @@ export function CertificateStatusRow({
             onCheckedChange={(v) => onToggle?.(Boolean(v))}
             aria-label={label.title}
           />
-          {isDone ? label.done : label.pending}
+          {display.text}
         </label>
       ) : (
         <p className="shrink-0 text-[10px] text-muted-foreground">
@@ -96,12 +125,16 @@ export function CertificateStatusRow({
 export function CertificateStatusSection({
   digitalDone,
   physicalDone,
+  digitalStatus,
+  physicalStatus,
   onToggleDigital,
   onTogglePhysical,
   disabled,
 }: {
   digitalDone: unknown
   physicalDone: unknown
+  digitalStatus?: string | null
+  physicalStatus?: string | null
   onToggleDigital?: (next: boolean) => void
   onTogglePhysical?: (next: boolean) => void
   disabled?: boolean
@@ -112,12 +145,14 @@ export function CertificateStatusSection({
       <CertificateStatusRow
         kind="digital"
         done={digitalDone}
+        statusLabel={digitalStatus}
         onToggle={onToggleDigital}
         disabled={disabled}
       />
       <CertificateStatusRow
         kind="physical"
         done={physicalDone}
+        statusLabel={physicalStatus}
         onToggle={onTogglePhysical}
         disabled={disabled}
       />

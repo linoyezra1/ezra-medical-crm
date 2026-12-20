@@ -2554,6 +2554,8 @@ export async function fetchLeadParticipants(leadId: string) {
     hasLmsAccess: Boolean(p.hasLmsAccess),
     traineeId: p.traineeId || undefined,
     certificateUrl: p.certificateUrl || undefined,
+    digitalCertStatus: p.digitalCertStatus || undefined,
+    physicalCertStatus: p.physicalCertStatus || undefined,
     isExternal: Boolean(p.isExternal),
     isLead: Boolean(p.isLead),
     courseType: p.courseType || undefined,

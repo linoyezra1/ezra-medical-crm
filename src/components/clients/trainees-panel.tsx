@@ -902,6 +902,7 @@ export function TraineesPanel() {
                               <CertificateStatusBadge
                                 kind="digital"
                                 done={isCertificateFlagTrue(t.certificateEmailSent)}
+                                statusLabel={t.digitalCertStatus}
                               />
                             </div>
                           </td>
@@ -910,6 +911,7 @@ export function TraineesPanel() {
                               <CertificateStatusBadge
                                 kind="physical"
                                 done={isCertificateFlagTrue(t.certificateCardPrinted)}
+                                statusLabel={t.physicalCertStatus}
                               />
                             </div>
                           </td>
@@ -1079,6 +1081,8 @@ export function TraineesPanel() {
                       <CertificateStatusSection
                         digitalDone={isCertificateFlagTrue(t.certificateEmailSent)}
                         physicalDone={isCertificateFlagTrue(t.certificateCardPrinted)}
+                        digitalStatus={t.digitalCertStatus}
+                        physicalStatus={t.physicalCertStatus}
                       />
                       <ExamScoreBadge
                         examScore={t.examScore}

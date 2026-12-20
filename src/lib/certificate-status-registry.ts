@@ -7,6 +7,8 @@ import {
   DEFAULT_CERT_STATUS,
   ISSUED_DIGITAL_CERT_STATUS,
   ISSUED_PHYSICAL_CERT_STATUS,
+  isCertificateFlagTrue,
+  matchExternalCertifierStatus,
 } from "@/lib/certificates-hub"
 
 export type CertificateStatusCategory = "DIGITAL" | "PHYSICAL" | "BOTH"
@@ -23,6 +25,10 @@ export const DEFAULT_CERTIFICATE_STATUS_DEFINITIONS: CertificateStatusDefinition
     { label: DEFAULT_CERT_STATUS, type: "BOTH", isCompleted: false },
     { label: "נשלח ליוסי להפקה", type: "BOTH", isCompleted: false },
     { label: "נשלח לניתאי להפקה", type: "BOTH", isCompleted: false },
+    { label: "תעודות מניתאי ממתין", type: "BOTH", isCompleted: false },
+    { label: "תעודות מיוסי ממתין", type: "BOTH", isCompleted: false },
+    { label: "תעודות מניתאי הונפק ונשלח", type: "BOTH", isCompleted: true },
+    { label: "תעודות מיוסי הונפק ונשלח", type: "BOTH", isCompleted: true },
     {
       label: "הגיע במייל - ממתין לשליחה אישית",
       type: "DIGITAL",
@@ -44,6 +50,7 @@ export type ResolvedCertificateStatus = {
   label: string
   isCompleted: boolean
   known: boolean
+  pendingExternal?: boolean
 }
 
 /** מסנכרן ברירות מחדל + isCompleted לרשומות קיימות */
@@ -98,21 +105,23 @@ export function resolveCertificateStatusLabel(
   return { label: trimmed, isCompleted: false, known: false }
 }
 
-function isPureTruthyToken(s: string): boolean {
-  const lower = s.toLowerCase()
-  return ["true", "yes", "1", "v", "✓", "כן"].includes(lower)
-}
-
 /** פענוח תא מגיליון (בוליאני / טקסט) — ברירת מחדל בטוחה: isCompleted=false */
 export function parseSheetCertificateCell(
   raw: unknown,
   kind: "digital" | "physical",
   registry: Map<string, { isCompleted: boolean }>,
 ): ResolvedCertificateStatus | null {
-  const s = String(raw ?? "").trim()
-  if (!s) return null
+  const external = matchExternalCertifierStatus(raw)
+  if (external) {
+    return {
+      label: external.storedLabel,
+      isCompleted: external.completed,
+      known: true,
+      pendingExternal: !external.completed,
+    }
+  }
 
-  if (truthyCell(raw) && isPureTruthyToken(s)) {
+  if (raw === true || raw === 1 || isCertificateFlagTrue(raw)) {
     return {
       label:
         kind === "digital"
@@ -123,22 +132,14 @@ export function parseSheetCertificateCell(
     }
   }
 
+  const s = String(raw ?? "").trim()
+  if (!s) return null
+
   return resolveCertificateStatusLabel(s, registry)
 }
 
 export function truthyCell(value: unknown): boolean {
-  if (value === true || value === 1) return true
-  const s = String(value ?? "")
-    .trim()
-    .toLowerCase()
-  return (
-    s === "true" ||
-    s === "yes" ||
-    s === "1" ||
-    s === "v" ||
-    s === "✓" ||
-    s === "כן"
-  )
+  return isCertificateFlagTrue(value)
 }
 
 /** החלת סטטוס על דגלי trainee — רק מעלה ל-true, לא מאפס */

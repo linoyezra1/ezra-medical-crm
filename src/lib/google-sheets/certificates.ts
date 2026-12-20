@@ -2,9 +2,11 @@ import { prisma } from "@/lib/db"
 import {
   isCertificateFlagTrue,
   isDigitalCertificateCompleted,
+  isExternalCertifierSheetValue,
   isPhysicalCertificateCompleted,
   ISSUED_DIGITAL_CERT_STATUS,
   ISSUED_PHYSICAL_CERT_STATUS,
+  matchExternalCertifierStatus,
   resolveHubRoutingBody,
 } from "@/lib/certificates-hub"
 import {
@@ -1764,18 +1766,26 @@ export async function syncCertificateStatusesToSheets(): Promise<
         ? sheetCertStatusCells(participant)
         : sheetCertStatusCells({ trainee: traineeOnly })
 
+      const protectPhysical = isExternalCertifierSheetValue(row[COL.cardPrinted])
+      const protectDigital = isExternalCertifierSheetValue(row[COL.emailSent])
       const currentPhysical = isCertificateFlagTrue(row[COL.cardPrinted])
       const currentDigital = isCertificateFlagTrue(row[COL.emailSent])
+      const nextPhysical = protectPhysical
+        ? String(row[COL.cardPrinted] ?? "")
+        : physicalStatus
+      const nextDigital = protectDigital
+        ? String(row[COL.emailSent] ?? "")
+        : digitalStatus
       if (
-        currentPhysical === (physicalStatus === "TRUE") &&
-        currentDigital === (digitalStatus === "TRUE")
+        (protectPhysical || currentPhysical === (physicalStatus === "TRUE")) &&
+        (protectDigital || currentDigital === (digitalStatus === "TRUE"))
       ) {
         return
       }
 
       updates.push({
         range: sheetA1(tab, `I${i + 2}:J${i + 2}`),
-        values: [[physicalStatus, digitalStatus]],
+        values: [[nextPhysical, nextDigital]],
       })
     })
 
@@ -1811,7 +1821,9 @@ function traineeFlagsFromParsed(opts: {
     certificateCardPrinted?: boolean
   } = {}
   if (opts.digital?.isCompleted) out.certificateEmailSent = true
+  else if (opts.digital?.pendingExternal) out.certificateEmailSent = false
   if (opts.physical?.isCompleted) out.certificateCardPrinted = true
+  else if (opts.physical?.pendingExternal) out.certificateCardPrinted = false
   return out
 }
 
@@ -1893,8 +1905,18 @@ export async function fetchCertificateStatusesFromAppsScript(): Promise<
       if (!crmId) continue
       statuses.push({
         crmId,
-        physicalPrinted: row.physicalPrinted ?? row.physical ?? row.cardPrinted,
-        digitalSent: row.digitalSent ?? row.digital ?? row.emailSent,
+        physicalPrinted:
+          row.physicalPrinted ??
+          row.physical ??
+          row.cardPrinted ??
+          row.physicalCert ??
+          row.I,
+        digitalSent:
+          row.digitalSent ??
+          row.digital ??
+          row.emailSent ??
+          row.digitalCert ??
+          row.J,
         pdfUrl: String(row.pdfUrl || row.certificateUrl || "").trim() || null,
       })
     }
@@ -1908,7 +1930,7 @@ export async function fetchCertificateStatusesFromAppsScript(): Promise<
   }
 }
 
-/** מעדכן דגלי תעודה ב־CRM לפי שורות סטטוס מהשיטס. TRUE מעלה לירוק; לא מאפס דגל קיים. */
+/** מעדכן דגלי תעודה ב־CRM לפי שורות סטטוס מהשיטס. TRUE או «כן» מעלים לירוק; לא מאפס דגל קיים. */
 export async function applyCertificateStatuses(
   statuses: SheetCertificateStatusRow[],
 ): Promise<{ updated: number; autoCompleted: number }> {
@@ -1918,10 +1940,26 @@ export async function applyCertificateStatuses(
   for (const row of statuses) {
     const crmId = String(row.crmId || "").trim()
     if (!crmId) continue
-    const physicalDone = isCertificateFlagTrue(row.physicalPrinted)
-    const digitalDone = isCertificateFlagTrue(row.digitalSent)
+    const physicalExternal = matchExternalCertifierStatus(row.physicalPrinted)
+    const digitalExternal = matchExternalCertifierStatus(row.digitalSent)
+    const physicalDone =
+      Boolean(physicalExternal?.completed) ||
+      isCertificateFlagTrue(row.physicalPrinted)
+    const digitalDone =
+      Boolean(digitalExternal?.completed) ||
+      isCertificateFlagTrue(row.digitalSent)
+    const physicalPending = Boolean(physicalExternal && !physicalExternal.completed)
+    const digitalPending = Boolean(digitalExternal && !digitalExternal.completed)
     const pdfUrl = String(row.pdfUrl || "").trim()
-    if (!physicalDone && !digitalDone && !pdfUrl) continue
+    if (
+      !physicalDone &&
+      !digitalDone &&
+      !physicalPending &&
+      !digitalPending &&
+      !pdfUrl
+    ) {
+      continue
+    }
 
     const participant = await prisma.participant.findUnique({
       where: { id: crmId },
@@ -1957,18 +1995,48 @@ export async function applyCertificateStatuses(
       } = {}
       if (digitalDone && !trainee.certificateEmailSent) {
         traineePatch.certificateEmailSent = true
+      } else if (digitalPending && trainee.certificateEmailSent) {
+        traineePatch.certificateEmailSent = false
       }
       if (physicalDone && !trainee.certificateCardPrinted) {
         traineePatch.certificateCardPrinted = true
+      } else if (physicalPending && trainee.certificateCardPrinted) {
+        traineePatch.certificateCardPrinted = false
       }
       if (pdfUrl && pdfUrl !== (trainee.certificateUrl || "")) {
         traineePatch.certificateUrl = pdfUrl
       }
-      if (!Object.keys(traineePatch).length) continue
-      await prisma.trainee.update({
-        where: { id: trainee.id },
-        data: traineePatch,
-      })
+      const participantStatusPatch: {
+        digitalCertStatus?: string
+        physicalCertStatus?: string
+        certificateUrl?: string
+      } = {}
+      if (digitalExternal) {
+        participantStatusPatch.digitalCertStatus = digitalExternal.storedLabel
+      } else if (digitalDone) {
+        participantStatusPatch.digitalCertStatus = ISSUED_DIGITAL_CERT_STATUS
+      }
+      if (physicalExternal) {
+        participantStatusPatch.physicalCertStatus = physicalExternal.storedLabel
+      } else if (physicalDone) {
+        participantStatusPatch.physicalCertStatus = ISSUED_PHYSICAL_CERT_STATUS
+      }
+      if (pdfUrl) participantStatusPatch.certificateUrl = pdfUrl
+      if (Object.keys(participantStatusPatch).length) {
+        await prisma.participant.updateMany({
+          where: { traineeId: trainee.id },
+          data: participantStatusPatch,
+        })
+      }
+      if (!Object.keys(traineePatch).length && !Object.keys(participantStatusPatch).length) {
+        continue
+      }
+      if (Object.keys(traineePatch).length) {
+        await prisma.trainee.update({
+          where: { id: trainee.id },
+          data: traineePatch,
+        })
+      }
       if (traineePatch.certificateUrl) {
         await prisma.participant.updateMany({
           where: { traineeId: trainee.id },
@@ -1985,8 +2053,14 @@ export async function applyCertificateStatuses(
       physicalCertStatus?: string
       certificateUrl?: string
     } = {}
-    if (digitalDone) participantPatch.digitalCertStatus = ISSUED_DIGITAL_CERT_STATUS
-    if (physicalDone) {
+    if (digitalExternal) {
+      participantPatch.digitalCertStatus = digitalExternal.storedLabel
+    } else if (digitalDone) {
+      participantPatch.digitalCertStatus = ISSUED_DIGITAL_CERT_STATUS
+    }
+    if (physicalExternal) {
+      participantPatch.physicalCertStatus = physicalExternal.storedLabel
+    } else if (physicalDone) {
       participantPatch.physicalCertStatus = ISSUED_PHYSICAL_CERT_STATUS
     }
     if (pdfUrl && pdfUrl !== (participant.certificateUrl || "")) {
@@ -2011,7 +2085,7 @@ export async function applyCertificateStatuses(
     }
 
     let traineeId = participant.traineeId
-    if (!traineeId && (digitalDone || physicalDone || pdfUrl)) {
+    if (!traineeId && (digitalDone || physicalDone || digitalPending || physicalPending || pdfUrl)) {
       const idNumber = participant.idNumber?.trim() || `sheet-${participant.id}`
       const trainee = await prisma.trainee.upsert({
         where: { idNumber },
@@ -2025,8 +2099,16 @@ export async function applyCertificateStatuses(
           certificateUrl: pdfUrl || null,
         },
         update: {
-          ...(digitalDone ? { certificateEmailSent: true } : {}),
-          ...(physicalDone ? { certificateCardPrinted: true } : {}),
+          ...(digitalDone
+            ? { certificateEmailSent: true }
+            : digitalPending
+              ? { certificateEmailSent: false }
+              : {}),
+          ...(physicalDone
+            ? { certificateCardPrinted: true }
+            : physicalPending
+              ? { certificateCardPrinted: false }
+              : {}),
           ...(pdfUrl ? { certificateUrl: pdfUrl } : {}),
         },
       })
@@ -2060,9 +2142,13 @@ export async function applyCertificateStatuses(
         } = {}
         if (digitalDone && !trainee.certificateEmailSent) {
           patch.certificateEmailSent = true
+        } else if (digitalPending && trainee.certificateEmailSent) {
+          patch.certificateEmailSent = false
         }
         if (physicalDone && !trainee.certificateCardPrinted) {
           patch.certificateCardPrinted = true
+        } else if (physicalPending && trainee.certificateCardPrinted) {
+          patch.certificateCardPrinted = false
         }
         if (pdfUrl && pdfUrl !== (trainee.certificateUrl || "")) {
           patch.certificateUrl = pdfUrl

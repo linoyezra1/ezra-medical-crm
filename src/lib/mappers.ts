@@ -17,7 +17,10 @@ import type {
 } from "@/generated/prisma/client";
 import { DEFAULT_COURSES } from "@/lib/demo-data";
 import { resolveLeadCertifyingBody, normalizeCertifyingBody } from "@/lib/certifying-body";
-import { isCertificateFlagTrue } from "@/lib/certificates-hub";
+import {
+  isCertificateFlagTrue,
+  pickCertStatusLabel,
+} from "@/lib/certificates-hub";
 import { currentStockOf } from "@/lib/inventory-stock";
 import { parseSessionsJson, type TrainingSessionSlot } from "@/lib/payment";
 import { formatInJerusalem } from "@/lib/timezone";
@@ -231,6 +234,12 @@ export function mapLead(db: DbLeadFull): Lead {
       hasLmsAccess: Boolean(p.hasLmsAccess),
       traineeId: p.traineeId || undefined,
       certificateUrl: p.certificateUrl || undefined,
+      digitalCertStatus:
+        (p as { digitalCertStatus?: string | null }).digitalCertStatus ||
+        undefined,
+      physicalCertStatus:
+        (p as { physicalCertStatus?: string | null }).physicalCertStatus ||
+        undefined,
       isExternal: Boolean(
         (p as { isExternal?: boolean }).isExternal,
       ),
@@ -525,6 +534,16 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
     isExternal,
     certificateEmailSent: isCertificateFlagTrue(db.certificateEmailSent),
     certificateCardPrinted: isCertificateFlagTrue(db.certificateCardPrinted),
+    digitalCertStatus: pickCertStatusLabel(
+      (db.participants || []).map(
+        (p) => (p as { digitalCertStatus?: string | null }).digitalCertStatus,
+      ),
+    ),
+    physicalCertStatus: pickCertStatusLabel(
+      (db.participants || []).map(
+        (p) => (p as { physicalCertStatus?: string | null }).physicalCertStatus,
+      ),
+    ),
     certificateUrl: db.certificateUrl || fromParticipant || undefined,
     notes: db.notes || undefined,
     certifyingBody: normalizeCertifyingBody(
