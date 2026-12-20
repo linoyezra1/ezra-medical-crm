@@ -1,8 +1,11 @@
 import { prisma } from "@/lib/db"
 import {
-  resolveDigitalCertStatus,
+  isCertificateFlagTrue,
+  isDigitalCertificateCompleted,
+  isPhysicalCertificateCompleted,
+  ISSUED_DIGITAL_CERT_STATUS,
+  ISSUED_PHYSICAL_CERT_STATUS,
   resolveHubRoutingBody,
-  resolvePhysicalCertStatus,
 } from "@/lib/certificates-hub"
 import {
   loadCertificateStatusRegistry,
@@ -159,16 +162,13 @@ function sheetCertStatusCells(p: {
     certificateCardPrinted: boolean
   } | null
 }): [string, string] {
-  return [
-    resolvePhysicalCertStatus({
-      storedStatus: p.physicalCertStatus,
-      certificateCardPrinted: p.trainee?.certificateCardPrinted,
-    }),
-    resolveDigitalCertStatus({
-      storedStatus: p.digitalCertStatus,
-      certificateEmailSent: p.trainee?.certificateEmailSent,
-    }),
-  ]
+  const physicalDone = isPhysicalCertificateCompleted({
+    certificateCardPrinted: p.trainee?.certificateCardPrinted,
+  })
+  const digitalDone = isDigitalCertificateCompleted({
+    certificateEmailSent: p.trainee?.certificateEmailSent,
+  })
+  return [physicalDone ? "TRUE" : "FALSE", digitalDone ? "TRUE" : "FALSE"]
 }
 
 async function ensureHeaderRow() {
@@ -406,8 +406,8 @@ function participantRow(p: {
     hoursScope, // F — «22 שעות» / «רענון 8» / «BLS»
     "", // G — מספר תעודה (מוקצה אוטומטית ב־ensureCertificateDetails אחרי הרישום)
     "", // H — תוקף תעודה (מוקצה אוטומטית: תאריך הדרכה + 2 שנים)
-    physicalStatus, // I — תעודה פיזית (טקסט סטטוס)
-    digitalStatus, // J — תעודה דיגיטלית (טקסט סטטוס)
+    physicalStatus, // I — תעודה פיזית (TRUE/FALSE)
+    digitalStatus, // J — תעודה דיגיטלית (TRUE/FALSE)
     p.organizerName || p.lead?.fullName || "", // K
     exportTimestamp, // L — DD/MM/YYYY HH:mm
     p.id, // M — CRM_PARTICIPANT_ID
@@ -1764,11 +1764,11 @@ export async function syncCertificateStatusesToSheets(): Promise<
         ? sheetCertStatusCells(participant)
         : sheetCertStatusCells({ trainee: traineeOnly })
 
-      const currentPhysical = String(row[COL.cardPrinted] || "").trim()
-      const currentDigital = String(row[COL.emailSent] || "").trim()
+      const currentPhysical = isCertificateFlagTrue(row[COL.cardPrinted])
+      const currentDigital = isCertificateFlagTrue(row[COL.emailSent])
       if (
-        currentPhysical === physicalStatus &&
-        currentDigital === digitalStatus
+        currentPhysical === (physicalStatus === "TRUE") &&
+        currentDigital === (digitalStatus === "TRUE")
       ) {
         return
       }
@@ -1810,13 +1810,353 @@ function traineeFlagsFromParsed(opts: {
     certificateEmailSent?: boolean
     certificateCardPrinted?: boolean
   } = {}
-  if (opts.digital) {
-    out.certificateEmailSent = opts.digital.isCompleted
-  }
-  if (opts.physical) {
-    out.certificateCardPrinted = opts.physical.isCompleted
-  }
+  if (opts.digital?.isCompleted) out.certificateEmailSent = true
+  if (opts.physical?.isCompleted) out.certificateCardPrinted = true
   return out
+}
+
+export type SheetCertificateStatusRow = {
+  crmId: string
+  physicalPrinted?: unknown
+  digitalSent?: unknown
+  pdfUrl?: string | null
+}
+
+function appsScriptWebhookConfig(): { url: string; pin: string } | null {
+  const url =
+    process.env.GOOGLE_APPS_SCRIPT_WEBHOOK_URL?.trim() ||
+    process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL?.trim() ||
+    ""
+  if (!url) return null
+  const pin =
+    process.env.GOOGLE_APPS_SCRIPT_SECURITY_PIN?.trim() ||
+    process.env.CERTIFICATES_APPS_SCRIPT_PIN?.trim() ||
+    process.env.CERTIFICATE_ISSUANCE_PIN?.trim() ||
+    "214215444"
+  return { url, pin }
+}
+
+/** POST action=getStatuses — סטטוסי I/J/N מהגיליון דרך Apps Script */
+export async function fetchCertificateStatusesFromAppsScript(): Promise<
+  | { ok: true; statuses: SheetCertificateStatusRow[] }
+  | { ok: false; error: string }
+> {
+  const cfg = appsScriptWebhookConfig()
+  if (!cfg) {
+    return { ok: false, error: "חסר GOOGLE_APPS_SCRIPT_WEBHOOK_URL לסנכרון סטטוסים" }
+  }
+  try {
+    const res = await fetch(cfg.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pin: cfg.pin,
+        authPin: cfg.pin,
+        action: "getStatuses",
+      }),
+      redirect: "follow",
+    })
+    const text = await res.text()
+    let json: {
+      success?: boolean
+      ok?: boolean
+      error?: string
+      message?: string
+      statuses?: unknown
+    } = {}
+    try {
+      json = JSON.parse(text) as typeof json
+    } catch {
+      return {
+        ok: false,
+        error: `getStatuses: תשובה לא־JSON (HTTP ${res.status})`,
+      }
+    }
+    if (!res.ok || json.success === false || json.ok === false) {
+      return {
+        ok: false,
+        error: json.error || json.message || `getStatuses נכשל (HTTP ${res.status})`,
+      }
+    }
+    if (!Array.isArray(json.statuses)) {
+      return {
+        ok: false,
+        error: "getStatuses: חסר מערך statuses בתשובה",
+      }
+    }
+    const raw = json.statuses
+    const statuses: SheetCertificateStatusRow[] = []
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue
+      const row = item as Record<string, unknown>
+      const crmId = String(row.crmId || row.id || "").trim()
+      if (!crmId) continue
+      statuses.push({
+        crmId,
+        physicalPrinted: row.physicalPrinted ?? row.physical ?? row.cardPrinted,
+        digitalSent: row.digitalSent ?? row.digital ?? row.emailSent,
+        pdfUrl: String(row.pdfUrl || row.certificateUrl || "").trim() || null,
+      })
+    }
+    return { ok: true, statuses }
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "שגיאת רשת ב־getStatuses",
+    }
+  }
+}
+
+/** מעדכן דגלי תעודה ב־CRM לפי שורות סטטוס מהשיטס. TRUE מעלה לירוק; לא מאפס דגל קיים. */
+export async function applyCertificateStatuses(
+  statuses: SheetCertificateStatusRow[],
+): Promise<{ updated: number; autoCompleted: number }> {
+  let updated = 0
+  const touchedLeadIds = new Set<string>()
+
+  for (const row of statuses) {
+    const crmId = String(row.crmId || "").trim()
+    if (!crmId) continue
+    const physicalDone = isCertificateFlagTrue(row.physicalPrinted)
+    const digitalDone = isCertificateFlagTrue(row.digitalSent)
+    const pdfUrl = String(row.pdfUrl || "").trim()
+    if (!physicalDone && !digitalDone && !pdfUrl) continue
+
+    const participant = await prisma.participant.findUnique({
+      where: { id: crmId },
+      select: {
+        id: true,
+        leadId: true,
+        traineeId: true,
+        fullName: true,
+        idNumber: true,
+        phone: true,
+        email: true,
+        certificateUrl: true,
+        digitalCertStatus: true,
+        physicalCertStatus: true,
+      },
+    })
+
+    if (!participant) {
+      const trainee = await prisma.trainee.findUnique({
+        where: { id: crmId },
+        select: {
+          id: true,
+          certificateEmailSent: true,
+          certificateCardPrinted: true,
+          certificateUrl: true,
+        },
+      })
+      if (!trainee) continue
+      const traineePatch: {
+        certificateEmailSent?: boolean
+        certificateCardPrinted?: boolean
+        certificateUrl?: string
+      } = {}
+      if (digitalDone && !trainee.certificateEmailSent) {
+        traineePatch.certificateEmailSent = true
+      }
+      if (physicalDone && !trainee.certificateCardPrinted) {
+        traineePatch.certificateCardPrinted = true
+      }
+      if (pdfUrl && pdfUrl !== (trainee.certificateUrl || "")) {
+        traineePatch.certificateUrl = pdfUrl
+      }
+      if (!Object.keys(traineePatch).length) continue
+      await prisma.trainee.update({
+        where: { id: trainee.id },
+        data: traineePatch,
+      })
+      if (traineePatch.certificateUrl) {
+        await prisma.participant.updateMany({
+          where: { traineeId: trainee.id },
+          data: { certificateUrl: traineePatch.certificateUrl },
+        })
+      }
+      updated++
+      continue
+    }
+
+    let didUpdate = false
+    const participantPatch: {
+      digitalCertStatus?: string
+      physicalCertStatus?: string
+      certificateUrl?: string
+    } = {}
+    if (digitalDone) participantPatch.digitalCertStatus = ISSUED_DIGITAL_CERT_STATUS
+    if (physicalDone) {
+      participantPatch.physicalCertStatus = ISSUED_PHYSICAL_CERT_STATUS
+    }
+    if (pdfUrl && pdfUrl !== (participant.certificateUrl || "")) {
+      participantPatch.certificateUrl = pdfUrl
+    }
+    if (Object.keys(participantPatch).length) {
+      const changed =
+        (participantPatch.digitalCertStatus !== undefined &&
+          participantPatch.digitalCertStatus !==
+            (participant.digitalCertStatus || "").trim()) ||
+        (participantPatch.physicalCertStatus !== undefined &&
+          participantPatch.physicalCertStatus !==
+            (participant.physicalCertStatus || "").trim()) ||
+        participantPatch.certificateUrl !== undefined
+      if (changed) {
+        await prisma.participant.update({
+          where: { id: participant.id },
+          data: participantPatch,
+        })
+        didUpdate = true
+      }
+    }
+
+    let traineeId = participant.traineeId
+    if (!traineeId && (digitalDone || physicalDone || pdfUrl)) {
+      const idNumber = participant.idNumber?.trim() || `sheet-${participant.id}`
+      const trainee = await prisma.trainee.upsert({
+        where: { idNumber },
+        create: {
+          fullName: participant.fullName || "ללא שם",
+          idNumber,
+          phone: participant.phone,
+          email: participant.email,
+          certificateEmailSent: digitalDone,
+          certificateCardPrinted: physicalDone,
+          certificateUrl: pdfUrl || null,
+        },
+        update: {
+          ...(digitalDone ? { certificateEmailSent: true } : {}),
+          ...(physicalDone ? { certificateCardPrinted: true } : {}),
+          ...(pdfUrl ? { certificateUrl: pdfUrl } : {}),
+        },
+      })
+      traineeId = trainee.id
+      await prisma.participant.update({
+        where: { id: participant.id },
+        data: {
+          traineeId,
+          ...(pdfUrl ? { certificateUrl: pdfUrl } : {}),
+        },
+      })
+      updated++
+      touchedLeadIds.add(participant.leadId)
+      continue
+    }
+
+    if (traineeId) {
+      const trainee = await prisma.trainee.findUnique({
+        where: { id: traineeId },
+        select: {
+          certificateEmailSent: true,
+          certificateCardPrinted: true,
+          certificateUrl: true,
+        },
+      })
+      if (trainee) {
+        const patch: {
+          certificateEmailSent?: boolean
+          certificateCardPrinted?: boolean
+          certificateUrl?: string
+        } = {}
+        if (digitalDone && !trainee.certificateEmailSent) {
+          patch.certificateEmailSent = true
+        }
+        if (physicalDone && !trainee.certificateCardPrinted) {
+          patch.certificateCardPrinted = true
+        }
+        if (pdfUrl && pdfUrl !== (trainee.certificateUrl || "")) {
+          patch.certificateUrl = pdfUrl
+        }
+        if (Object.keys(patch).length) {
+          await prisma.trainee.update({
+            where: { id: traineeId },
+            data: patch,
+          })
+          didUpdate = true
+        }
+      }
+    }
+
+    if (didUpdate) {
+      updated++
+      touchedLeadIds.add(participant.leadId)
+    }
+  }
+
+  let autoCompleted = 0
+  for (const leadId of touchedLeadIds) {
+    const did = await tryAutoCompleteTrainingIfReady(leadId)
+    if (did) autoCompleted++
+  }
+  return { updated, autoCompleted }
+}
+
+/** מסמן תעודה דיגיטלית כהונפקה מיד אחרי שליחה מוצלחת מה־CRM */
+export async function markDigitalCertificatesIssued(
+  crmIds: string[],
+): Promise<void> {
+  const ids = [...new Set(crmIds.map((id) => id.trim()).filter(Boolean))]
+  if (!ids.length) return
+
+  const participants = await prisma.participant.findMany({
+    where: {
+      OR: [{ id: { in: ids } }, { traineeId: { in: ids } }],
+    },
+    select: {
+      id: true,
+      traineeId: true,
+      leadId: true,
+      fullName: true,
+      idNumber: true,
+      phone: true,
+      email: true,
+    },
+  })
+  const traineeIds = new Set<string>()
+  for (const p of participants) {
+    if (p.traineeId) {
+      traineeIds.add(p.traineeId)
+      continue
+    }
+    const idNumber = p.idNumber?.trim() || `sheet-${p.id}`
+    const trainee = await prisma.trainee.upsert({
+      where: { idNumber },
+      create: {
+        fullName: p.fullName || "ללא שם",
+        idNumber,
+        phone: p.phone,
+        email: p.email,
+        certificateEmailSent: true,
+      },
+      update: { certificateEmailSent: true },
+    })
+    traineeIds.add(trainee.id)
+    await prisma.participant.update({
+      where: { id: p.id },
+      data: {
+        traineeId: trainee.id,
+        digitalCertStatus: ISSUED_DIGITAL_CERT_STATUS,
+      },
+    })
+  }
+  const trainees = await prisma.trainee.findMany({
+    where: { id: { in: ids } },
+    select: { id: true },
+  })
+  for (const t of trainees) traineeIds.add(t.id)
+
+  if (participants.length) {
+    await prisma.participant.updateMany({
+      where: { id: { in: participants.map((p) => p.id) } },
+      data: { digitalCertStatus: ISSUED_DIGITAL_CERT_STATUS },
+    })
+  }
+  if (traineeIds.size) {
+    await prisma.trainee.updateMany({
+      where: { id: { in: [...traineeIds] } },
+      data: { certificateEmailSent: true },
+    })
+  }
 }
 
 /** סנכרון דו-כיווני: משיכת I/J מהגיליון → CRM (מילון סטטוסים + isCompleted) */
@@ -1825,10 +2165,17 @@ export async function syncCertificateFlagsFromSheets(): Promise<{
   updated: number
   autoCompleted: number
 } | { ok: false; error: string }> {
+  const webhook = await fetchCertificateStatusesFromAppsScript()
+  if (webhook.ok) {
+    const applied = await applyCertificateStatuses(webhook.statuses)
+    return { ok: true, ...applied }
+  }
+  console.warn("[certificates:sync] getStatuses-fallback", webhook.error)
+
   if (!isGoogleSheetsConfigured()) {
     return {
       ok: false,
-      error: "Google Sheets לא מוגדר (חסרים משתני סביבה)",
+      error: webhook.error || "Google Sheets לא מוגדר (חסרים משתני סביבה)",
     }
   }
 
@@ -2130,8 +2477,8 @@ export async function tryAutoCompleteTrainingIfReady(
 
   const allDone = lead.participants.every(
     (p) =>
-      Boolean(p.trainee?.certificateEmailSent) &&
-      Boolean(p.trainee?.certificateCardPrinted),
+      isCertificateFlagTrue(p.trainee?.certificateEmailSent) &&
+      isCertificateFlagTrue(p.trainee?.certificateCardPrinted),
   )
   if (!allDone) return false
 

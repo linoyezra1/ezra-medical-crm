@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { triggerRemoteCertificates } from "@/lib/actions"
+import { useApp } from "@/lib/store"
 import { generatePilotCertificatesAction } from "@/lib/certificate-pdf-pilot-actions"
 import {
   CERTIFICATE_TEMPLATE_TYPES,
@@ -50,6 +51,7 @@ export function IssueCertificatesDialog({
   leadId,
   participantIds,
 }: Props) {
+  const { refresh } = useApp()
   const [templateType, setTemplateType] =
     useState<CertificateTemplateType>("REGULAR")
   const [pin, setPin] = useState("")
@@ -78,6 +80,7 @@ export function IssueCertificatesDialog({
     )
     setPin("")
     onOpenChange(false)
+    refresh()
   }
 
   const submitPilot = async () => {

@@ -27,7 +27,10 @@ import {
   listEligibleCertificateParticipantsAction,
   updateParticipantCertStatusesAction,
 } from "@/lib/certificates-hub-actions"
-import { syncCertificatesFromSheetsAction } from "@/lib/actions"
+import {
+  pullCertificateStatusesAction,
+  syncCertificatesFromSheetsAction,
+} from "@/lib/actions"
 import {
   CERTIFICATES_HUB_TABS,
   groupRowsBySection,
@@ -57,6 +60,7 @@ export function CertificatesHubView({ archive = false }: { archive?: boolean }) 
 
   const load = useCallback(async () => {
     setLoading(true)
+    await pullCertificateStatusesAction()
     const res = await listEligibleCertificateParticipantsAction(
       archive ? "archive" : "active",
     )

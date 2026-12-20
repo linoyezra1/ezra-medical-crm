@@ -99,7 +99,7 @@ export function resolveDigitalCertStatus(opts: {
   certificateEmailSent?: boolean
 }): string {
   const stored = (opts.storedStatus || "").trim()
-  if (opts.certificateEmailSent) {
+  if (isCertificateFlagTrue(opts.certificateEmailSent)) {
     if (stored && stored !== DEFAULT_CERT_STATUS) return stored
     return ISSUED_DIGITAL_CERT_STATUS
   }
@@ -111,25 +111,35 @@ export function resolvePhysicalCertStatus(opts: {
   certificateCardPrinted?: boolean
 }): string {
   const stored = (opts.storedStatus || "").trim()
-  if (opts.certificateCardPrinted) {
+  if (isCertificateFlagTrue(opts.certificateCardPrinted)) {
     if (stored && stored !== DEFAULT_CERT_STATUS) return stored
     return ISSUED_PHYSICAL_CERT_STATUS
   }
   return stored || DEFAULT_CERT_STATUS
 }
 
+/** ערך אמת מדגל DB / תא Sheets: true, "TRUE", "true", 1 */
+export function isCertificateFlagTrue(value: unknown): boolean {
+  if (value === true || value === 1) return true
+  if (typeof value === "string") {
+    const s = value.trim().toLowerCase()
+    return s === "true" || s === "yes" || s === "1" || s === "כן" || s === "v"
+  }
+  return false
+}
+
 /** תעודה דיגיטלית הושלמה — רק לפי דגל (לא לפי טקסט סטטוס) */
 export function isDigitalCertificateCompleted(opts: {
-  certificateEmailSent?: boolean
+  certificateEmailSent?: unknown
 }): boolean {
-  return Boolean(opts.certificateEmailSent)
+  return isCertificateFlagTrue(opts.certificateEmailSent)
 }
 
 /** תעודה פיזית הושלמה — רק לפי דגל (לא לפי טקסט סטטוס) */
 export function isPhysicalCertificateCompleted(opts: {
-  certificateCardPrinted?: boolean
+  certificateCardPrinted?: unknown
 }): boolean {
-  return Boolean(opts.certificateCardPrinted)
+  return isCertificateFlagTrue(opts.certificateCardPrinted)
 }
 
 /**

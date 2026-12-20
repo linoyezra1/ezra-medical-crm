@@ -18,6 +18,7 @@ import {
   resolveHubCategoryLabel,
   resolveHubRoutingBody,
   resolveLastSessionDate,
+  isCertificateFlagTrue,
   resolvePhysicalCertStatus,
   resolveTrainingTitle,
   sortCertificatesHubRows,
@@ -584,8 +585,8 @@ export async function listEligibleCertificateParticipantsAction(
             : undefined,
         })
 
-      const emailSent = Boolean(p.trainee?.certificateEmailSent)
-      const cardPrinted = Boolean(p.trainee?.certificateCardPrinted)
+      const emailSent = isCertificateFlagTrue(p.trainee?.certificateEmailSent)
+      const cardPrinted = isCertificateFlagTrue(p.trainee?.certificateCardPrinted)
 
       const pending = hasPendingCertificateWork({
         digitalCertStatus: p.digitalCertStatus,

@@ -237,12 +237,18 @@ export function PaymentHistoryView() {
         </Button>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         <SummaryCard
           label="סך הכל נגבה"
           value={formatCurrency(summary.totalCollected)}
           hint={`${summary.count} רשומות לפי סינון`}
           tone="primary"
+        />
+        <SummaryCard
+          label="ממתין לתשלום"
+          value={formatCurrency(summary.pendingTotal)}
+          hint={`${summary.pendingCount} רשומות ממתינות לפי הסינון בטבלה`}
+          tone="warning"
         />
         <SummaryCard
           label="רווח נקי"

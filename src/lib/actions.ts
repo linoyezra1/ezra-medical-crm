@@ -54,11 +54,13 @@ import {
   syncParticipantAttendanceToSheets,
   syncCertificateFlagsFromSheets,
   syncCertificateStatusesToSheets,
+  markDigitalCertificatesIssued,
   syncCertificateHoursForParticipantIds,
   syncCertificateUrlsForParticipantIds,
   tryAutoCompleteTrainingIfReady,
   exportTraineesToCertificateSheet,
 } from "@/lib/google-sheets/certificates";
+import { isCertificateFlagTrue } from "@/lib/certificates-hub";
 import { isGoogleSheetsConfigured } from "@/lib/google-sheets/client";
 import { generateAndUploadCertificatesLocally } from "@/lib/certificate-issuance-local";
 import {
@@ -2651,10 +2653,10 @@ export async function updateTrainee(
         phone: nextPhone,
         email: nextEmail,
         ...(data.certificateEmailSent !== undefined
-          ? { certificateEmailSent: Boolean(data.certificateEmailSent) }
+          ? { certificateEmailSent: isCertificateFlagTrue(data.certificateEmailSent) }
           : {}),
         ...(data.certificateCardPrinted !== undefined
-          ? { certificateCardPrinted: Boolean(data.certificateCardPrinted) }
+          ? { certificateCardPrinted: isCertificateFlagTrue(data.certificateCardPrinted) }
           : {}),
         notes:
           data.notes === undefined ? undefined : data.notes.trim() || null,
@@ -2708,7 +2710,22 @@ export async function updateTrainee(
   return { ok: true, data: { id } };
 }
 
-/** סנכרון ידני: מוסיף נוכחים חסרים, מושך סטטוסים מהגיליון, ודוחף טקסט סטטוס מה-CRM */
+/** משיכת סטטוסי תעודות מהשיטס (getStatuses) ועדכון דגלים ב-CRM */
+export async function pullCertificateStatusesAction(): Promise<
+  ActionResult<{ updated: number; autoCompleted: number }>
+> {
+  const res = await syncCertificateFlagsFromSheets();
+  if (!res.ok) return { ok: false, error: res.error };
+  revalidatePath("/clients");
+  revalidatePath("/leads");
+  revalidatePath("/certificates");
+  return {
+    ok: true,
+    data: { updated: res.updated, autoCompleted: res.autoCompleted },
+  };
+}
+
+/** סנכרון ידני: מוסיף נוכחים חסרים, מושך סטטוסים מהגיליון, ודוחף TRUE/FALSE ל-I/J */
 export async function syncCertificatesFromSheetsAction(): Promise<
   ActionResult<{ updated: number; autoCompleted: number; exported: number }>
 > {
@@ -3240,8 +3257,14 @@ export async function triggerRemoteCertificates(input: {
       };
     }
 
+    await markDigitalCertificatesIssued([
+      ...emailParticipants.map((p) => String(p.crmId || p.id || "")),
+      ...ids,
+    ]);
+
     revalidatePath("/certificates");
     revalidatePath("/leads");
+    revalidatePath("/clients");
 
     certLog("flow:done", "הנפקה הושלמה", {
       generated: local.generated,

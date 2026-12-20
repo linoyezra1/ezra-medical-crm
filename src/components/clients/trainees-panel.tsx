@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useMemo, useState } from "react"
+import { usePullCertificateStatusesOnLoad } from "@/hooks/use-pull-certificate-statuses"
 import Link from "next/link"
 import {
   Award,
@@ -68,6 +69,7 @@ import {
   sortTrainingsChronologically,
 } from "@/lib/participant-session"
 import { pickZoomSessionForInvite } from "@/lib/payment"
+import { isCertificateFlagTrue } from "@/lib/certificates-hub"
 import { useApp } from "@/lib/store"
 import type { CertifyingBody, LeadStatus, Trainee } from "@/lib/types"
 import { CERTIFYING_BODY_OPTIONS } from "@/lib/types"
@@ -103,7 +105,12 @@ function matchesPendingCertificatesSmart(
   if (!traineeHasLeadStatus(t, "pending_certificates", leadStatusById)) {
     return false
   }
-  if (t.certificateEmailSent && t.certificateCardPrinted) return false
+  if (
+    isCertificateFlagTrue(t.certificateEmailSent) &&
+    isCertificateFlagTrue(t.certificateCardPrinted)
+  ) {
+    return false
+  }
   return true
 }
 
@@ -177,6 +184,7 @@ function ExternalTag() {
 
 export function TraineesPanel() {
   const { trainees, leads, updateTraineeLocal, refresh } = useApp()
+  usePullCertificateStatusesOnLoad(refresh)
   const [q, setQ] = useState("")
   const [statusFilter, setStatusFilter] =
     useState<TraineeStatusFilter>("all")
@@ -893,7 +901,7 @@ export function TraineesPanel() {
                             <div className="flex justify-center">
                               <CertificateStatusBadge
                                 kind="digital"
-                                done={t.certificateEmailSent}
+                                done={isCertificateFlagTrue(t.certificateEmailSent)}
                               />
                             </div>
                           </td>
@@ -901,7 +909,7 @@ export function TraineesPanel() {
                             <div className="flex justify-center">
                               <CertificateStatusBadge
                                 kind="physical"
-                                done={t.certificateCardPrinted}
+                                done={isCertificateFlagTrue(t.certificateCardPrinted)}
                               />
                             </div>
                           </td>
@@ -1069,8 +1077,8 @@ export function TraineesPanel() {
                         קטגוריה: {traineeCategoryLabel(t)}
                       </p>
                       <CertificateStatusSection
-                        digitalDone={t.certificateEmailSent}
-                        physicalDone={t.certificateCardPrinted}
+                        digitalDone={isCertificateFlagTrue(t.certificateEmailSent)}
+                        physicalDone={isCertificateFlagTrue(t.certificateCardPrinted)}
                       />
                       <ExamScoreBadge
                         examScore={t.examScore}

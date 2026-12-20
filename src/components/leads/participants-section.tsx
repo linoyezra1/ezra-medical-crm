@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useState, Fragment } from "react"
+import { usePullCertificateStatusesOnLoad } from "@/hooks/use-pull-certificate-statuses"
 import {
   ArrowRightLeft,
   Award,
@@ -78,6 +79,7 @@ import {
 import {
   fetchLeadParticipants,
   ensureCustomCourseTypeOption,
+  pullCertificateStatusesAction,
   refreshWixParticipantsAction,
   removeParticipant,
   sendLmsAccessToSheets,
@@ -107,6 +109,7 @@ import {
 } from "@/lib/helpers"
 import { lmsParticipantWhatsAppMessage } from "@/lib/lms"
 import { pickZoomSessionForInvite } from "@/lib/payment"
+import { isCertificateFlagTrue } from "@/lib/certificates-hub"
 import { useApp } from "@/lib/store"
 import { displayCertifyingBody } from "@/lib/certifying-body"
 import {
@@ -487,6 +490,7 @@ export function ParticipantsSection({
 }) {
   const { setLeadParticipants, refresh, settings, leads, trainees, updateTraineeLocal } =
     useApp()
+  usePullCertificateStatusesOnLoad(refresh)
   /** מחיר היעד למשתתף כשאין מחיר אישי (תמחור לפי משתתף) */
   const fallbackPrice = leadFallbackParticipantPrice(lead)
   const [polling, setPolling] = useState(false)
@@ -733,6 +737,8 @@ export function ParticipantsSection({
       const res = await refreshWixParticipantsAction(lead.id)
       const rows = await fetchLeadParticipants(lead.id)
       setLeadParticipants(lead.id, rows)
+      const certPull = await pullCertificateStatusesAction()
+      if (certPull.ok) refresh()
 
       if (!res.ok) {
         toast.error(res.error || "שגיאה בסנכרון נתוני Wix")
@@ -757,7 +763,7 @@ export function ParticipantsSection({
     } finally {
       setPolling(false)
     }
-  }, [lead.id, setLeadParticipants])
+  }, [lead.id, refresh, setLeadParticipants])
 
   // רענון רק בלחיצה על כפתור החצים — ללא רענון אוטומטי בכניסה לטאב
 
@@ -1336,8 +1342,10 @@ export function ParticipantsSection({
                   {filtered.map((p) => {
                     const busy = lmsBusy === p.id
                     const trainee = traineeForParticipant(p)
-                    const digitalDone = Boolean(trainee?.certificateEmailSent)
-                    const physicalDone = Boolean(
+                    const digitalDone = isCertificateFlagTrue(
+                      trainee?.certificateEmailSent,
+                    )
+                    const physicalDone = isCertificateFlagTrue(
                       trainee?.certificateCardPrinted,
                     )
                     const courseTypeLabel =
@@ -1808,10 +1816,10 @@ export function ParticipantsSection({
                         const trainee = traineeForParticipant(p)
                         return (
                           <CertificateStatusSection
-                            digitalDone={Boolean(
+                            digitalDone={isCertificateFlagTrue(
                               trainee?.certificateEmailSent,
                             )}
-                            physicalDone={Boolean(
+                            physicalDone={isCertificateFlagTrue(
                               trainee?.certificateCardPrinted,
                             )}
                           />

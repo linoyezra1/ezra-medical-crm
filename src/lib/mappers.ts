@@ -17,6 +17,7 @@ import type {
 } from "@/generated/prisma/client";
 import { DEFAULT_COURSES } from "@/lib/demo-data";
 import { resolveLeadCertifyingBody, normalizeCertifyingBody } from "@/lib/certifying-body";
+import { isCertificateFlagTrue } from "@/lib/certificates-hub";
 import { currentStockOf } from "@/lib/inventory-stock";
 import { parseSessionsJson, type TrainingSessionSlot } from "@/lib/payment";
 import { formatInJerusalem } from "@/lib/timezone";
@@ -522,8 +523,8 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
     phone: db.phone || undefined,
     email: db.email || undefined,
     isExternal,
-    certificateEmailSent: Boolean(db.certificateEmailSent),
-    certificateCardPrinted: Boolean(db.certificateCardPrinted),
+    certificateEmailSent: isCertificateFlagTrue(db.certificateEmailSent),
+    certificateCardPrinted: isCertificateFlagTrue(db.certificateCardPrinted),
     certificateUrl: db.certificateUrl || fromParticipant || undefined,
     notes: db.notes || undefined,
     certifyingBody: normalizeCertifyingBody(
