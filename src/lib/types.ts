@@ -372,6 +372,8 @@ export interface Lead {
   paidAmount?: number;
   /** קורס פרטי */
   isPrivateCourse?: boolean;
+  /** פרסום באתר במועדים קרובים. ברירת מחדל: כן */
+  publishOnWebsite?: boolean;
   sessionsCount?: number | null;
   /** מפגשים מרובים (כולל זום וכתובת למפגש) */
   sessions?: Array<{

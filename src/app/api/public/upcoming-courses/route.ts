@@ -46,7 +46,7 @@ export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: corsHeaders(req) })
 }
 
-/** קורסים עתידיים שנסגרו ביומן — לאתר הראשי */
+/** קורסים עתידיים שנסגרו ביומן ומסומנים לפרסום באתר — לאתר הראשי */
 export async function GET(req: Request) {
   if (!process.env.PUBLIC_COURSES_API_KEY?.trim()) {
     return json(

@@ -973,6 +973,10 @@ export async function updateLead(
         raw.isPrivateCourse !== undefined
           ? Boolean(raw.isPrivateCourse)
           : existing.isPrivateCourse,
+      publishOnWebsite:
+        raw.publishOnWebsite !== undefined
+          ? Boolean(raw.publishOnWebsite)
+          : existing.publishOnWebsite,
       sessionsJson:
         raw.sessionsJson !== undefined
           ? raw.sessionsJson
@@ -4914,7 +4918,7 @@ export async function sendZoomLinkEmailAction(data: {
     return { ok: false, error: "חסר URL ל-Google Apps Script Webhook" };
   }
   try {
-    await fetch(webhookUrl, {
+    const res = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -4923,6 +4927,39 @@ export async function sendZoomLinkEmailAction(data: {
         ...data,
       }),
     });
+    const text = await res.text();
+    let reply: {
+      ok?: boolean;
+      success?: boolean;
+      error?: string;
+      message?: string;
+    } | null = null;
+    try {
+      reply = JSON.parse(text);
+    } catch {
+      console.warn("[sendZoomLinkEmailAction] non-JSON reply", {
+        status: res.status,
+        body: text.slice(0, 300),
+      });
+    }
+    if (
+      !res.ok ||
+      reply?.error ||
+      reply?.ok === false ||
+      reply?.success === false
+    ) {
+      console.error("[sendZoomLinkEmailAction] rejected", {
+        status: res.status,
+        body: text.slice(0, 300),
+      });
+      return {
+        ok: false,
+        error:
+          reply?.error ||
+          reply?.message ||
+          `שגיאה בשליחת קישור הזום למייל (${res.status})`,
+      };
+    }
     return { ok: true, data: { sent: true } };
   } catch (err) {
     console.error("[sendZoomLinkEmailAction]", err);

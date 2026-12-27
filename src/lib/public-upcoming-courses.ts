@@ -77,7 +77,7 @@ function upcomingFromSessions(
   return upcoming[0] ?? null
 }
 
-/** קורסים שנסגרו ביומן (`courseStatus=closed`) ומועדם עדיין בעתיד */
+/** קורסים שנסגרו ביומן (`courseStatus=closed`), מסומנים לפרסום באתר, ומועדם עדיין בעתיד */
 export async function listPublicUpcomingCourses(
   now: Date = new Date(),
 ): Promise<PublicUpcomingCourse[]> {
@@ -86,6 +86,7 @@ export async function listPublicUpcomingCourses(
       activityType: { in: ["course", "combined"] },
       courseStatus: "closed",
       isPrivateCourse: false,
+      publishOnWebsite: true,
     },
     select: {
       id: true,

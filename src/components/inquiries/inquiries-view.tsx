@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Plus, Trash2 } from "lucide-react"
+import { MessageCircle, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/app-shell"
 import { formatTrainingOptionLabel } from "@/components/clients/training-select"
@@ -29,7 +29,7 @@ import {
   deleteCourseInquiry,
   type CourseInquiryRow,
 } from "@/lib/actions"
-import { formatDate } from "@/lib/helpers"
+import { formatDate, whatsappLink } from "@/lib/helpers"
 import { useApp } from "@/lib/store"
 
 const EMPTY_CREATE = {
@@ -179,17 +179,31 @@ export function InquiriesView({
                       {formatDate(row.createdAt)}
                     </p>
                   </div>
-                  <div className="flex shrink-0 flex-col gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => {
-                        setAssigning(row)
-                        setLeadId("")
-                      }}
-                    >
-                      שייך להדרכה
-                    </Button>
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setAssigning(row)
+                          setLeadId("")
+                        }}
+                      >
+                        שייך להדרכה
+                      </Button>
+                      {row.phone ? (
+                        <a
+                          href={whatsappLink(row.phone)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-emerald-700 hover:bg-emerald-50"
+                          aria-label={`וואטסאפ ל${row.fullName}`}
+                          title="וואטסאפ"
+                        >
+                          <MessageCircle className="size-4" />
+                        </a>
+                      ) : null}
+                    </div>
                     <Button
                       type="button"
                       size="icon"

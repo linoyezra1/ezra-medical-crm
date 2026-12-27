@@ -9,8 +9,19 @@ import {
   resolvedInstructorName,
   type InstructorAssignValue,
 } from "@/components/instructors/instructor-select-field"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ensureInstructor } from "@/lib/actions"
+import { formatCurrency } from "@/lib/helpers"
 import {
   isInstructorUnassigned,
   isOwnerInstructor,
@@ -31,12 +42,16 @@ export function InstructorAssignmentWidget({
     initialInstructorAssignValue(lead, instructors),
   )
   const [saving, setSaving] = useState(false)
+  const [feeOpen, setFeeOpen] = useState(false)
+  const [feeDraft, setFeeDraft] = useState("")
+  const [feeSaving, setFeeSaving] = useState(false)
+  const [assignedName, setAssignedName] = useState("")
 
   useEffect(() => {
     setValue(initialInstructorAssignValue(lead, instructors))
-  }, [lead.id, lead.instructor, lead.instructorId, instructors])
+  }, [lead.id, lead.instructor, lead.instructorId, lead.instructorFeeOverride, instructors])
 
-  const persist = async (next: InstructorAssignValue) => {
+  const persistAssignment = async (next: InstructorAssignValue) => {
     setValue(next)
     const name = resolvedInstructorName(next)
     const unassigned = isInstructorUnassigned(name)
@@ -52,8 +67,8 @@ export function InstructorAssignmentWidget({
       } else if (isOwnerInstructor(name)) {
         instructorId = next.instructorId
       } else {
-        const fee = Number(next.fee) || 0
-        const ensured = await ensureInstructor(name, fee)
+        // פרופיל מדריך לשיבוץ בלבד — לא מעדכנים כאן שכר גלובלי של המדריך
+        const ensured = await ensureInstructor(name)
         if (!ensured.ok) {
           toast.error(ensured.error)
           setValue(initialInstructorAssignValue(lead, instructors))
@@ -79,14 +94,48 @@ export function InstructorAssignmentWidget({
         instructorId,
         instructorFeeOverride: feeForTraining,
       })
-      if (ok) {
-        toast.success(unassigned ? "שיבוץ המדריך הוסר" : `שובץ ${instructorName}`)
-        refresh()
+      if (!ok) return
+
+      toast.success(unassigned ? "שיבוץ המדריך הוסר" : `שובץ ${instructorName}`)
+      refresh()
+
+      if (!unassigned && !isOwnerInstructor(instructorName)) {
+        setAssignedName(instructorName)
+        setFeeDraft(
+          feeForTraining != null && Number.isFinite(feeForTraining)
+            ? String(feeForTraining)
+            : "",
+        )
+        setFeeOpen(true)
       }
     } finally {
       setSaving(false)
     }
   }
+
+  const saveTrainingFee = async () => {
+    const fee = Math.max(0, Number(feeDraft) || 0)
+    setFeeSaving(true)
+    try {
+      // נשמר רק על ההדרכה הנוכחית (instructorFeeOverride), לא על פרופיל המדריך
+      const ok = await updateLead(lead.id, {
+        instructorFeeOverride: fee,
+      })
+      if (!ok) return
+      toast.success(`שכר המדריך להדרכה זו עודכן ל־${formatCurrency(fee)}`)
+      setFeeOpen(false)
+      refresh()
+    } finally {
+      setFeeSaving(false)
+    }
+  }
+
+  const currentFee =
+    !isInstructorUnassigned(lead.instructor) &&
+    !isOwnerInstructor(lead.instructor) &&
+    lead.instructorFeeOverride != null
+      ? lead.instructorFeeOverride
+      : null
 
   return (
     <div className={compact ? "space-y-1.5" : "space-y-2"}>
@@ -103,9 +152,68 @@ export function InstructorAssignmentWidget({
       </Label>
       <InstructorSelectField
         value={value}
-        onChange={(next) => void persist(next)}
+        onChange={(next) => void persistAssignment(next)}
         triggerClassName={compact ? "h-10 bg-white" : undefined}
       />
+      {currentFee != null ? (
+        <button
+          type="button"
+          className="text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+          onClick={() => {
+            setAssignedName(lead.instructor || "")
+            setFeeDraft(String(currentFee))
+            setFeeOpen(true)
+          }}
+        >
+          שכר להדרכה זו: {formatCurrency(currentFee)} · עדכון
+        </button>
+      ) : null}
+
+      <Dialog
+        open={feeOpen}
+        onOpenChange={(open) => {
+          if (!feeSaving) setFeeOpen(open)
+        }}
+      >
+        <DialogContent className="max-w-[calc(100%-2rem)] rounded-2xl sm:max-w-md">
+          <DialogHeader className="text-right">
+            <DialogTitle>עדכון שכר להדרכה זו</DialogTitle>
+            <DialogDescription>
+              השכר נשמר על ההדרכה הזו של {assignedName || "המדריך"} בלבד.
+              אפשר לקבוע לאותו מדריך שכר שונה בכל הדרכה.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="training-instructor-fee">שכר מדריך להדרכה זו (₪)</Label>
+            <Input
+              id="training-instructor-fee"
+              type="number"
+              min={0}
+              value={feeDraft}
+              onChange={(e) => setFeeDraft(e.target.value)}
+              placeholder="המחיר שנסגר עם המדריך"
+              dir="ltr"
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={feeSaving}
+              onClick={() => setFeeOpen(false)}
+            >
+              אחר כך
+            </Button>
+            <Button
+              type="button"
+              disabled={feeSaving}
+              onClick={() => void saveTrainingFee()}
+            >
+              {feeSaving ? "שומר…" : "שמירת שכר להדרכה זו"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

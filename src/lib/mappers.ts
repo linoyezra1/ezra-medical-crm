@@ -370,6 +370,7 @@ export function mapLead(db: DbLeadFull): Lead {
         ? Number((db as { paidAmount?: number | null }).paidAmount)
         : undefined,
     isPrivateCourse: Boolean(db.isPrivateCourse),
+    publishOnWebsite: db.publishOnWebsite !== false,
     sessionsCount: db.sessionsCount ?? (sessions.length || null),
     sessions,
     sessionDuration: db.sessionDuration,

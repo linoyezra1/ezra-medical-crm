@@ -1,66 +1,49 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/db"
-import {
-  formatInJerusalem,
-  jerusalemLocalToUtcDate,
-} from "@/lib/timezone"
+import { listTodayTrainings } from "@/lib/today-trainings"
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+export const dynamic = "force-dynamic"
+export const runtime = "nodejs"
+
+const ALLOWED_ORIGINS = new Set([
+  "https://www.ezra-medical.com",
+  "https://ezra-medical.com",
+  "http://localhost:3457",
+])
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") || ""
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, x-api-key",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  }
+  if (!origin) {
+    headers["Access-Control-Allow-Origin"] = "*"
+  } else if (ALLOWED_ORIGINS.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin
+  }
+  return headers
 }
 
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS_HEADERS })
+export async function OPTIONS(req: Request) {
+  return new NextResponse(null, { status: 204, headers: corsHeaders(req) })
 }
 
 /**
  * GET /api/trainings/today
- * Public endpoint for Wix (and other systems) registration dropdown.
- * Returns active trainings scheduled for the current calendar day in Israel.
+ * רשימת הדרכות להיום לטופס שיוך באתר / Wix.
+ * מחזיר רק קורסים שנסגרו ביומן ויש להם מפגש היום (שעון ישראל).
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const today = formatInJerusalem(new Date()).date
-    if (!today) {
-      return NextResponse.json(
-        { error: "שגיאה בחישוב תאריך" },
-        { status: 500, headers: CORS_HEADERS },
-      )
-    }
-    const startOfDay = jerusalemLocalToUtcDate(today, "00:00:00")
-    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000)
-
-    const leads = await prisma.lead.findMany({
-      where: {
-        activityType: "course",
-        courseStatus: { in: ["closed", "certificates_pending"] },
-        scheduledStart: { gte: startOfDay, lt: endOfDay },
-      },
-      include: {
-        trainingSessions: {
-          where: { isZoom: true },
-          take: 1,
-          select: { id: true },
-        },
-      },
-      orderBy: { scheduledStart: "asc" },
-    })
-
-    const trainings = leads.map((l) => ({
-      trainingId: l.id,
-      contactName: l.fullName,
-      city: l.city || "",
-      isZoom: l.trainingSessions.length > 0,
-    }))
-
-    return NextResponse.json({ trainings }, { headers: CORS_HEADERS })
+    const trainings = await listTodayTrainings()
+    return NextResponse.json({ trainings }, { headers: corsHeaders(req) })
   } catch (err) {
     console.error("[GET /api/trainings/today]", err)
     return NextResponse.json(
       { error: "שגיאה בשליפת הדרכות" },
-      { status: 500, headers: CORS_HEADERS },
+      { status: 500, headers: corsHeaders(req) },
     )
   }
 }

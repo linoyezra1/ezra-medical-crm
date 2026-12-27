@@ -23,6 +23,7 @@ import { toast } from "sonner"
 import { BackButton, useAppBack } from "@/components/back-button"
 import { TraineeImportDialog } from "@/components/clients/trainee-import-dialog"
 import { InstructorAssignmentWidget } from "@/components/instructors/instructor-assignment-widget"
+import { PublishOnWebsiteToggle } from "@/components/leads/publish-on-website-toggle"
 import { LeadStatusBadge } from "@/components/status-badge"
 import { CollectParticipantsDialog } from "@/components/leads/collect-participants-dialog"
 import { ExternalParticipantDialog } from "@/components/leads/external-participant-dialog"
@@ -218,6 +219,7 @@ export function LeadDetailView({
                   <div className="max-w-xs pt-1 lg:max-w-sm lg:pt-0">
                     <InstructorAssignmentWidget lead={lead} compact />
                   </div>
+                  <PublishOnWebsiteToggle lead={lead} />
                   <p className="text-base font-extrabold text-foreground md:text-lg lg:text-sm">
                     הסכום הכולל של ההדרכה:{" "}
                     <span className="text-primary">

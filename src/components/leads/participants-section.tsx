@@ -14,6 +14,7 @@ import {
   GraduationCap,
   Link2,
   Loader2,
+  Mail,
   MessageCircle,
   MoreVertical,
   Pencil,
@@ -30,6 +31,7 @@ import {
 import { toast } from "sonner"
 import * as XLSX from "xlsx"
 import { ExamScoreBadge } from "@/components/exam/exam-score-badge"
+import { BulkZoomEmailDialog } from "@/components/leads/bulk-zoom-email-dialog"
 import { CertifyingBodyBadge } from "@/components/leads/certifying-body-badge"
 import { SessionMeetingBadge } from "@/components/leads/session-meeting-badge"
 import { TraineeContactDetailsPanel } from "@/components/clients/trainee-contact-details-panel"
@@ -500,6 +502,7 @@ export function ParticipantsSection({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [zoomDialogParticipant, setZoomDialogParticipant] =
     useState<Participant | null>(null)
+  const [bulkZoomOpen, setBulkZoomOpen] = useState(false)
   const [lmsCredentials, setLmsCredentials] = useState<
     Record<string, LmsCredentialMeta>
   >({})
@@ -730,6 +733,8 @@ export function ParticipantsSection({
   const selectedPendingLms = filtered.filter(
     (p) => selectedIds.has(p.id) && !p.hasLmsAccess,
   )
+  /** כל המסומנים — גם מי שמוסתר כרגע ע״י החיפוש */
+  const selectedParticipants = participants.filter((p) => selectedIds.has(p.id))
 
   const refreshParticipants = useCallback(async () => {
     setPolling(true)
@@ -1235,6 +1240,25 @@ export function ParticipantsSection({
             ? "שולח פרטי LMS…"
             : `פתיחת משתמש בלמידה${selectedPendingLms.length ? ` (${selectedPendingLms.length})` : ""}`}
         </Button>
+        {canSendZoom && selectedParticipants.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-xl border-sky-300 text-sky-800 hover:bg-sky-50 md:w-auto"
+            title="שליחת קישור הזום במייל לכל המסומנים"
+            onClick={() => {
+              if (!zoomSession?.zoomLink?.trim()) {
+                toast.error("יש להזין קישור זום בטופס ההדרכה")
+                return
+              }
+              setBulkZoomOpen(true)
+            }}
+          >
+            <Mail className="size-4" />
+            שלח לכולם זום במייל ({selectedParticipants.length})
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -2259,6 +2283,20 @@ export function ParticipantsSection({
         participant={zoomDialogParticipant}
         session={zoomDialogSession}
         courseTitle={lead.courseType || "קורס עזרה ראשונה"}
+      />
+      <BulkZoomEmailDialog
+        open={bulkZoomOpen}
+        onOpenChange={setBulkZoomOpen}
+        participants={selectedParticipants}
+        session={zoomSession}
+        courseTitle={lead.courseType || "קורס עזרה ראשונה"}
+        onSent={(ids) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev)
+            for (const id of ids) next.delete(id)
+            return next
+          })
+        }
       />
     </CollapsibleSection>
   )

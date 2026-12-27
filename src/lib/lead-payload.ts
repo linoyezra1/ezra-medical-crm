@@ -94,6 +94,7 @@ export function leadToDbPayload(
     paymentReceivedBy: merged.paymentReceivedBy || undefined,
     paymentReceiptIssued: Boolean(merged.paymentReceiptIssued),
     isPrivateCourse: Boolean(merged.isPrivateCourse),
+    publishOnWebsite: merged.publishOnWebsite !== false,
     sessionsCount: merged.sessionsCount ?? null,
     sessionsJson:
       merged.sessions && merged.sessions.length > 0

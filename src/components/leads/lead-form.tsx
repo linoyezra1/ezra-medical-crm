@@ -127,7 +127,9 @@ export function LeadForm({ existing }: Props) {
       : ""
 
   const [form, setForm] = useState<Lead>(
-    existing ?? {
+    existing
+      ? { ...existing, publishOnWebsite: existing.publishOnWebsite !== false }
+      : {
       id: uid("l"),
       clientId: uid("c"),
       name: "",
@@ -150,6 +152,7 @@ export function LeadForm({ existing }: Props) {
       participants: [],
       expenses: [],
       isPrivateCourse: false,
+      publishOnWebsite: true,
       activityType: "course",
       tripBillingLines: [],
       sessionsCount: 1,
@@ -607,6 +610,7 @@ export function LeadForm({ existing }: Props) {
         // לא מעתיקים עלות מדריך להוצאות — החישוב דינמי מפרופיל המדריך
         expenses: form.expenses.filter((e) => e.type !== "מדריך"),
         isPrivateCourse: Boolean(form.isPrivateCourse),
+        publishOnWebsite: form.publishOnWebsite !== false,
         activityType: tripEscort ? TRIP_ESCORT_ACTIVITY : form.activityType || "course",
         tripBillingLines: tripEscort ? form.tripBillingLines || [] : undefined,
         sessionsCount: resolvedSessionsCount,
@@ -758,6 +762,13 @@ export function LeadForm({ existing }: Props) {
             <span className="font-semibold text-teal-900">
               מע״ר מלווה טיול
             </span>
+          </label>
+          <label className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm">
+            <Checkbox
+              checked={form.publishOnWebsite !== false}
+              onCheckedChange={(v) => set("publishOnWebsite", Boolean(v))}
+            />
+            <span className="font-semibold text-sky-900">פרסום באתר</span>
           </label>
         </div>
 
