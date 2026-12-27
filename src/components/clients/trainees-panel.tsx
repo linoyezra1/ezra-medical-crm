@@ -183,7 +183,8 @@ function ExternalTag() {
 }
 
 export function TraineesPanel() {
-  const { trainees, leads, updateTraineeLocal, refresh } = useApp()
+  const { trainees, leads, updateTraineeLocal, removeTraineeLocal, refresh } =
+    useApp()
   usePullCertificateStatusesOnLoad(refresh)
   const [q, setQ] = useState("")
   const [statusFilter, setStatusFilter] =
@@ -363,6 +364,7 @@ export function TraineesPanel() {
       return
     }
     toast.success("המודרך נמחק לצמיתות")
+    removeTraineeLocal(deleteTarget.id, deleteTarget.idNumber)
     setSelectedIds((prev) => {
       const next = new Set(prev)
       next.delete(deleteTarget.id)

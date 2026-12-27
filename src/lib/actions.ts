@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { addDays } from "date-fns";
 import { prisma } from "@/lib/db";
 import { getActiveCrmUser } from "@/lib/crm-user-server";
@@ -33,7 +34,11 @@ import {
   parseSessionsJson,
   type TrainingSessionSlot,
 } from "@/lib/payment";
-import { isTrainingFullySettled } from "@/lib/training-profit";
+import {
+  EXTRA_SESSION_SOURCE,
+  isPaymentCountedElsewhere,
+  isTrainingFullySettled,
+} from "@/lib/training-profit";
 import { syncReceiptExpenseForLead } from "@/lib/receipt-expense-sync";
 import {
   buildEquipmentDealTransaction,
@@ -82,8 +87,10 @@ import {
 import { resolveHubRoutingBody } from "@/lib/certificates-hub";
 import {
   findParticipantByIdNumber,
+  isInternalIdNumber,
   isUsableParticipantIdNumber,
   normalizeParticipantIdNumber,
+  publicIdNumber,
 } from "@/lib/participant-identity";
 import {
   findParticipantOnLeadByIdNumber,
@@ -1846,6 +1853,7 @@ export async function recordParticipantPayment(
       agreedPrice: true,
       paidAmount: true,
       paymentStatus: true,
+      source: true,
       lead: { select: { pricingModel: true, perParticipantRate: true } },
     },
   });
@@ -1855,7 +1863,8 @@ export async function recordParticipantPayment(
 
   // מחיר היעד נשמר כמו שהוא — התשלום מצטבר לשדה נפרד
   const fallbackPrice =
-    participant.lead?.pricingModel === "per_participant"
+    participant.lead?.pricingModel === "per_participant" &&
+    !isPaymentCountedElsewhere(participant)
       ? positiveAmount(participant.lead.perParticipantRate)
       : 0;
   const expected =
@@ -2515,22 +2524,19 @@ export async function updateParticipantDetails(
   }
 
   // סנכרון דו-כיווני: פרטי משתתף → מודרך גלובלי
-  await syncParticipantContactToTrainee(updated);
-  if (data.notes !== undefined && updated.traineeId) {
+  const traineeId = await syncParticipantContactToTrainee(updated);
+  if (updated.traineeId && (data.notes !== undefined || certifyingBody !== undefined)) {
     await prisma.trainee.update({
-      where: { id: updated.traineeId },
-      data: { notes: data.notes?.trim() || null },
+      where: { id: traineeId },
+      data: {
+        ...(data.notes !== undefined
+          ? { notes: data.notes?.trim() || null }
+          : {}),
+        ...(certifyingBody !== undefined ? { certifyingBody } : {}),
+      },
     });
   }
-  if (certifyingBody !== undefined && updated.traineeId) {
-    await prisma.trainee.update({
-      where: { id: updated.traineeId },
-      data: { certifyingBody },
-    });
-  }
-  revalidatePath(`/leads/${leadId}`);
-  revalidatePath("/clients");
-  revalidatePath("/leads");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: participantId } };
 }
 
@@ -2649,6 +2655,21 @@ export async function updateTrainee(
       ? undefined
       : data.certificateUrl?.trim() || null;
 
+  // הגיליון מתעדכן רק למי שהקישור שלו באמת השתנה
+  const urlChanged =
+    nextCertificateUrl !== undefined && isGoogleSheetsConfigured()
+      ? (
+          await prisma.participant.findMany({
+            where: { traineeId: id },
+            select: { id: true, certificateUrl: true },
+          })
+        ).filter(
+          (p) =>
+            (p.certificateUrl || existing.certificateUrl || "") !==
+            (nextCertificateUrl || ""),
+        )
+      : [];
+
   // עדכון מקור המודרך + סנכרון לכל רשומות המשתתף המשויכות
   await prisma.$transaction([
     prisma.trainee.update({
@@ -2678,7 +2699,10 @@ export async function updateTrainee(
       where: { traineeId: id },
       data: {
         fullName: nextFullName,
-        idNumber: nextIdNumber,
+        // מזהה פנימי (temp-) נשאר במאגר המודרכים בלבד
+        ...(isInternalIdNumber(nextIdNumber)
+          ? {}
+          : { idNumber: nextIdNumber }),
         phone: nextPhone,
         email: nextEmail,
         ...(nextCertifyingBody !== undefined
@@ -2691,28 +2715,17 @@ export async function updateTrainee(
     }),
   ]);
 
-  const linked = await prisma.participant.findMany({
-    where: { traineeId: id },
-    select: { leadId: true, id: true },
-  });
-  if (
-    nextCertificateUrl !== undefined &&
-    isGoogleSheetsConfigured() &&
-    linked.length
-  ) {
-    const sheetsSync = await syncCertificateUrlsForParticipantIds(
-      linked.map((p) => p.id),
-    );
-    if (!sheetsSync.ok) {
-      console.error("[updateTrainee] sheets cert url sync", sheetsSync.error);
-    }
+  if (urlChanged.length) {
+    after(async () => {
+      const sheetsSync = await syncCertificateUrlsForParticipantIds(
+        urlChanged.map((p) => p.id),
+      );
+      if (!sheetsSync.ok) {
+        console.error("[updateTrainee] sheets cert url sync", sheetsSync.error);
+      }
+    });
   }
-  for (const p of linked) {
-    revalidatePath(`/leads/${p.leadId}`);
-  }
-  revalidatePath("/clients");
-  revalidatePath("/leads");
-  revalidatePath("/certificates");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id } };
 }
 
@@ -3307,37 +3320,19 @@ export async function deleteTrainee(
   });
   if (!existing) return { ok: false, error: "המודרך לא נמצא" };
 
-  const leadIds = [
-    ...new Set(
-      (
-        await prisma.participant.findMany({
-          where: {
-            OR: [{ traineeId: id }, { idNumber: existing.idNumber }],
-          },
-          select: { leadId: true },
-        })
-      ).map((p) => p.leadId),
-    ),
-  ];
-
-  const deleted = await prisma.$transaction(async (tx) => {
-    const removed = await tx.participant.deleteMany({
+  const [removed] = await prisma.$transaction([
+    prisma.participant.deleteMany({
       where: {
         OR: [{ traineeId: id }, { idNumber: existing.idNumber }],
       },
-    });
-    await tx.trainee.delete({ where: { id } });
-    return removed.count;
-  });
+    }),
+    prisma.trainee.delete({ where: { id } }),
+  ]);
 
-  for (const leadId of leadIds) {
-    revalidatePath(`/leads/${leadId}`);
-  }
-  revalidatePath("/clients");
-  revalidatePath("/leads");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return {
     ok: true,
-    data: { id, deletedParticipants: deleted },
+    data: { id, deletedParticipants: removed.count },
   };
 }
 
@@ -3488,7 +3483,7 @@ export async function createTraineeManual(data: {
     }
     const leadId = resolved.leadId;
 
-    const idNumber = trainee.idNumber;
+    const idNumber = publicIdNumber(trainee.idNumber);
     if (idNumberRaw && isUsableParticipantIdNumber(idNumberRaw)) {
       const actor = await getActiveCrmUser();
       const result = await upsertParticipantOnLead({
@@ -3622,7 +3617,7 @@ export async function bulkImportTrainees(
             },
           });
         } else {
-          const savedIdNumber = trainee.idNumber;
+          const savedIdNumber = publicIdNumber(trainee.idNumber);
           const actor = await getActiveCrmUser();
           await prisma.participant.create({
             data: {
@@ -3694,10 +3689,11 @@ export async function assignTraineesToLead(
   const actor = await getActiveCrmUser();
 
   for (const t of trainees) {
-    const existing = await findParticipantOnLeadByIdNumber(
-      targetLeadId,
-      t.idNumber,
-    );
+    // קודם לפי המודרך עצמו — כך גם מודרך בלי ת״ז לא ישויך פעמיים לאותה הדרכה
+    const existing =
+      (await prisma.participant.findFirst({
+        where: { leadId: targetLeadId, traineeId: t.id },
+      })) ?? (await findParticipantOnLeadByIdNumber(targetLeadId, t.idNumber));
     if (existing) {
       if (existing.traineeId !== t.id) {
         await prisma.participant.update({
@@ -3715,7 +3711,7 @@ export async function assignTraineesToLead(
         leadId: targetLeadId,
         traineeId: t.id,
         fullName: t.fullName,
-        idNumber: t.idNumber,
+        idNumber: publicIdNumber(t.idNumber),
         phone: t.phone,
         email: t.email,
         attended: true,
@@ -4243,9 +4239,7 @@ export async function removeParticipant(id: string, leadId: string) {
   try {
     await prisma.participant.delete({ where: { id } });
     await syncReceiptExpenseForLead(leadId);
-    revalidatePath(`/leads/${leadId}`);
-    revalidatePath("/clients");
-    revalidatePath("/leads");
+    // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
     return { ok: true as const };
   } catch (err) {
     console.error("[removeParticipant]", err);
@@ -4409,6 +4403,132 @@ export async function releaseParticipantToAir(
   }
 }
 
+/**
+ * שיבוץ משתתף למפגש נוסף — נשאר בהדרכת המקור ומתווסף גם להדרכת היעד.
+ * מועתקים פרטי המשתתף בלבד: מחיר ותשלום נשארים במקור כדי שלא ייספרו פעמיים,
+ * ונתוני המפגש עצמו (תאריך, נוכחות, משוב, תעודה) מתחילים מחדש.
+ */
+export async function assignParticipantToExtraLead(
+  participantId: string,
+  fromLeadId: string,
+  toLeadId: string,
+): Promise<ActionResult<{ id: string }>> {
+  if (!toLeadId || toLeadId === fromLeadId) {
+    return { ok: false, error: "יש לבחור הדרכה אחרת" };
+  }
+
+  const target = await prisma.lead.findUnique({ where: { id: toLeadId } });
+  if (!target) return { ok: false, error: "הדרכה לא נמצאה" };
+  const ui = dbStatusToUi(target.courseStatus);
+  if (ui !== "new" && ui !== "closed") {
+    return {
+      ok: false,
+      error: "ניתן לשבץ רק להדרכה בסטטוס ליד חדש או נרשם ביומן",
+    };
+  }
+
+  const participant = await prisma.participant.findUnique({
+    where: { id: participantId },
+  });
+  if (!participant || participant.leadId !== fromLeadId) {
+    return { ok: false, error: "משתתף לא נמצא בהדרכה זו" };
+  }
+
+  // אותו כרטיס מודרך לשני המפגשים — בלי עותק של האדם
+  const traineeId = await syncParticipantContactToTrainee(participant);
+  const alreadyThere =
+    (await prisma.participant.findFirst({
+      where: { leadId: toLeadId, traineeId },
+    })) ??
+    (await findParticipantOnLeadByIdNumber(toLeadId, participant.idNumber));
+  if (alreadyThere) {
+    return { ok: false, error: "המשתתף כבר רשום בהדרכה שנבחרה" };
+  }
+
+  const created = await prisma.participant.create({
+    data: {
+      leadId: toLeadId,
+      traineeId,
+      fullName: participant.fullName,
+      idNumber: publicIdNumber(participant.idNumber),
+      phone: participant.phone,
+      email: participant.email,
+      notes: participant.notes,
+      shippingCity: participant.shippingCity,
+      shippingStreet: participant.shippingStreet,
+      shippingHouseNo: participant.shippingHouseNo,
+      shippingZip: participant.shippingZip,
+      isExternal: participant.isExternal,
+      isLead: participant.isLead,
+      courseType: participant.courseType,
+      courseCategory: participant.courseCategory,
+      certifyingBody: participant.certifyingBody,
+      hasLmsAccess: participant.hasLmsAccess,
+      examScore: participant.examScore,
+      examPassed: participant.examPassed,
+      examCompletedAt: participant.examCompletedAt,
+      examDraftAnswers: participant.examDraftAnswers ?? undefined,
+      assignedQuestionIds: participant.assignedQuestionIds ?? undefined,
+      source: EXTRA_SESSION_SOURCE,
+      addedBy: await getActiveCrmUser(),
+    },
+  });
+
+  revalidatePath(`/leads/${fromLeadId}`);
+  revalidatePath(`/leads/${toLeadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/clients");
+  return { ok: true, data: { id: created.id } };
+}
+
+type ParticipantPaymentRecord = {
+  agreedPrice: number | null;
+  paidAmount: number | null;
+  paymentStatus: string | null;
+  paymentDate: Date | null;
+  paymentMethod: string | null;
+  paymentReceivedBy: string | null;
+  paymentReceiptIssued: boolean;
+};
+
+/** תשלום שעובר עם משתתף שמתמזג לרישום קיים בהדרכת היעד — null כשאין מה להעביר */
+function mergeTransferredPayment(
+  from: ParticipantPaymentRecord,
+  into: ParticipantPaymentRecord,
+) {
+  const paidOf = (p: ParticipantPaymentRecord) =>
+    p.paidAmount != null
+      ? positiveAmount(p.paidAmount)
+      : p.paymentStatus === PAID_PAYMENT_STATUS
+        ? positiveAmount(p.agreedPrice)
+        : 0;
+  const hasPayment = (p: ParticipantPaymentRecord) =>
+    paidOf(p) > 0 || p.paymentStatus === PAID_PAYMENT_STATUS;
+  if (!hasPayment(from)) return null;
+
+  const details = {
+    paymentDate: from.paymentDate,
+    paymentMethod: from.paymentMethod,
+    paymentReceivedBy: from.paymentReceivedBy,
+    paymentReceiptIssued: from.paymentReceiptIssued,
+  };
+  if (!hasPayment(into)) {
+    return {
+      ...details,
+      paidAmount: from.paidAmount,
+      paymentStatus: from.paymentStatus,
+    };
+  }
+  const paidAmount = paidOf(from) + paidOf(into);
+  const price = positiveAmount(from.agreedPrice ?? into.agreedPrice);
+  return {
+    ...details,
+    paidAmount,
+    paymentStatus:
+      paidAmount >= price ? PAID_PAYMENT_STATUS : PARTIAL_PAYMENT_STATUS,
+  };
+}
+
 /** העברת משתתף להדרכה אחרת (ליד חדש / נרשם ביומן) */
 export async function transferParticipantToLead(
   participantId: string,
@@ -4444,9 +4564,11 @@ export async function transferParticipantToLead(
     });
     const match = findParticipantByIdNumber(onTarget, idNumber);
     if (match && match.id !== participantId) {
+      const payment = mergeTransferredPayment(participant, match);
       await prisma.participant.update({
         where: { id: match.id },
         data: {
+          ...(payment ?? {}),
           fullName: participant.fullName || match.fullName,
           phone: participant.phone || match.phone,
           email: participant.email || match.email,
@@ -4464,10 +4586,18 @@ export async function transferParticipantToLead(
             participant.agreedPrice != null
               ? participant.agreedPrice
               : match.agreedPrice,
-          source: participant.source || match.source,
+          source:
+            participant.source === EXTRA_SESSION_SOURCE
+              ? match.source
+              : participant.source || match.source,
         },
       });
       await prisma.participant.delete({ where: { id: participantId } });
+      if (payment) {
+        await syncReceiptExpenseForLead(fromLeadId);
+        await syncReceiptExpenseForLead(toLeadId);
+        revalidatePath("/payment-history");
+      }
       revalidatePath(`/leads/${fromLeadId}`);
       revalidatePath(`/leads/${toLeadId}`);
       revalidatePath("/leads");

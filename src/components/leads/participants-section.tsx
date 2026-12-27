@@ -79,6 +79,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import {
+  assignParticipantToExtraLead,
   fetchLeadParticipants,
   ensureCustomCourseTypeOption,
   pullCertificateStatusesAction,
@@ -124,6 +125,7 @@ import {
   ParticipantSessionMapping,
 } from "@/components/leads/participant-session-mapping"
 import {
+  isPaymentCountedElsewhere,
   leadFallbackParticipantPrice,
   PARTICIPANT_PAYMENT_LABELS,
   participantPaymentState,
@@ -179,6 +181,20 @@ function ParticipantPriceLine({
   fallbackPrice: number
   variant: "row" | "card"
 }) {
+  if (isPaymentCountedElsewhere(p)) {
+    return (
+      <p
+        className={
+          variant === "row"
+            ? "text-sm font-semibold text-muted-foreground"
+            : "rounded-lg bg-secondary px-2 py-1.5 text-sm font-bold text-muted-foreground"
+        }
+      >
+        מפגש נוסף · התשלום נספר בהדרכה הקודמת
+      </p>
+    )
+  }
+
   // ליד באופציה — מחיר בלבד, בלי מצב גבייה
   if (p.isLead) {
     if (variant === "row" && p.agreedPrice == null) return null
@@ -464,7 +480,7 @@ function ParticipantMobileKebab({
               onClick={() => run(onTransfer)}
             >
               <ArrowRightLeft className="size-5 shrink-0 text-primary" />
-              העבר לקורס אחר
+              העברה / שיבוץ למפגש נוסף
             </button>
             <button
               type="button"
@@ -514,6 +530,8 @@ export function ParticipantsSection({
   const [payParticipant, setPayParticipant] = useState<Participant | null>(null)
   const [transferP, setTransferP] = useState<Participant | null>(null)
   const [transferLeadId, setTransferLeadId] = useState("")
+  /** move = יוצא מההדרכה הזו | extra = נשאר כאן ומשובץ גם להדרכה נוספת */
+  const [transferMode, setTransferMode] = useState<"move" | "extra">("move")
   const [transferSaving, setTransferSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Participant | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -883,6 +901,31 @@ export function ParticipantsSection({
   const openTransfer = (p: Participant) => {
     setTransferP(p)
     setTransferLeadId("")
+    setTransferMode("move")
+  }
+
+  const confirmExtraSession = async () => {
+    if (!transferP || !transferLeadId) return
+    setTransferSaving(true)
+    try {
+      const res = await assignParticipantToExtraLead(
+        transferP.id,
+        lead.id,
+        transferLeadId,
+      )
+      if (!res.ok) {
+        toast.error(res.error)
+        return
+      }
+      toast.success(`${transferP.name || "המשתתף"} שובץ גם למפגש הנוסף`)
+      setTransferP(null)
+      setTransferLeadId("")
+      refresh()
+    } catch {
+      toast.error("שגיאת רשת בשיבוץ למפגש נוסף")
+    } finally {
+      setTransferSaving(false)
+    }
   }
 
   const confirmTransfer = async () => {
@@ -1032,6 +1075,12 @@ export function ParticipantsSection({
                 notes: editForm.notes.trim() || undefined,
                 isExternal: editForm.isExternal,
                 isLead: editForm.isLead,
+                courseType: courseType || undefined,
+                courseCategory: courseCategory || undefined,
+                agreedPrice:
+                  editForm.isExternal || editForm.isLead
+                    ? (agreedPrice ?? undefined)
+                    : undefined,
                 certifyingBody: editForm.certifyingBody.trim() || undefined,
               }
             : p,
@@ -1629,7 +1678,7 @@ export function ParticipantsSection({
                                     onClick={() => openTransfer(p)}
                                   >
                                     <ArrowRightLeft className="text-primary" />
-                                    העבר לקורס אחר
+                                    העברה / שיבוץ למפגש נוסף
                                   </DropdownMenuItem>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
@@ -1688,7 +1737,9 @@ export function ParticipantsSection({
                                     notes={notes}
                                     instructorFeedback={instructorFeedback}
                                     extra={
-                                      p.isExternal || p.isLead ? (
+                                      p.isExternal ||
+                                      p.isLead ||
+                                      isPaymentCountedElsewhere(p) ? (
                                         <ParticipantPriceLine
                                           p={p}
                                           fallbackPrice={fallbackPrice}
@@ -1762,7 +1813,9 @@ export function ParticipantsSection({
                   </div>
                   {open && (
                     <div className="space-y-2 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-                      {p.isExternal || p.isLead ? (
+                      {p.isExternal ||
+                      p.isLead ||
+                      isPaymentCountedElsewhere(p) ? (
                         <ParticipantPriceLine
                           p={p}
                           fallbackPrice={fallbackPrice}
@@ -2188,7 +2241,11 @@ export function ParticipantsSection({
         participant={payParticipant}
         open={Boolean(payParticipant)}
         onOpenChange={(o) => !o && setPayParticipant(null)}
-        fallbackPrice={leadFallbackParticipantPrice(lead)}
+        fallbackPrice={
+          payParticipant && isPaymentCountedElsewhere(payParticipant)
+            ? 0
+            : fallbackPrice
+        }
       />
 
       <ConfirmDeleteDialog
@@ -2216,13 +2273,40 @@ export function ParticipantsSection({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-right">
-              העבר לקורס אחר
+              העברה / שיבוץ למפגש נוסף
               {transferP ? ` · ${transferP.name}` : ""}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["move", "העברה"],
+                  ["extra", "שיבוץ למפגש נוסף"],
+                ] as const
+              ).map(([mode, label]) => (
+                <Button
+                  key={mode}
+                  type="button"
+                  variant={transferMode === mode ? "default" : "outline"}
+                  className="rounded-xl"
+                  aria-pressed={transferMode === mode}
+                  disabled={transferSaving}
+                  onClick={() => {
+                    setTransferMode(mode)
+                    if (transferLeadId === AIR_TRANSFER_VALUE) {
+                      setTransferLeadId("")
+                    }
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
             <p className="text-xs text-muted-foreground">
-              בחרו הדרכה בסטטוס ליד חדש או נרשם ביומן, או השאירו את המודרך באוויר
+              {transferMode === "extra"
+                ? "המשתתף נשאר בהדרכה הזו ומתווסף גם להדרכה שתיבחר. הפרטים שלו מועתקים בלי התשלום, שנספר רק בהדרכה הזו."
+                : "המשתתף יוצא מההדרכה הזו. בחרו הדרכה בסטטוס ליד חדש או נרשם ביומן, או השאירו את המודרך באוויר."}
             </p>
             <div>
               <Label className="mb-1.5 block text-sm">הדרכת יעד</Label>
@@ -2234,9 +2318,11 @@ export function ParticipantsSection({
                   <SelectValue placeholder="בחר הדרכה" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={AIR_TRANSFER_VALUE}>
-                    השאר באוויר
-                  </SelectItem>
+                  {transferMode === "move" ? (
+                    <SelectItem value={AIR_TRANSFER_VALUE}>
+                      השאר באוויר
+                    </SelectItem>
+                  ) : null}
                   {transferTargets.map((l) => (
                     <SelectItem key={l.id} value={l.id}>
                       {formatTrainingOptionLabel(l, settings.courses)}
@@ -2246,7 +2332,9 @@ export function ParticipantsSection({
               </Select>
               {transferTargets.length === 0 ? (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  אין כרגע הדרכות אחרות להעברה. אפשר להשאיר באוויר.
+                  {transferMode === "extra"
+                    ? "אין כרגע הדרכות אחרות לשיבוץ."
+                    : "אין כרגע הדרכות אחרות להעברה. אפשר להשאיר באוויר."}
                 </p>
               ) : null}
             </div>
@@ -2267,9 +2355,19 @@ export function ParticipantsSection({
               type="button"
               className="flex-1"
               disabled={transferSaving || !transferLeadId}
-              onClick={() => void confirmTransfer()}
+              onClick={() =>
+                void (transferMode === "extra"
+                  ? confirmExtraSession()
+                  : confirmTransfer())
+              }
             >
-              {transferSaving ? "מעביר…" : "העברה"}
+              {transferMode === "extra"
+                ? transferSaving
+                  ? "משבץ…"
+                  : "שיבוץ"
+                : transferSaving
+                  ? "מעביר…"
+                  : "העברה"}
             </Button>
           </DialogFooter>
         </DialogContent>

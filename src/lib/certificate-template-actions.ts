@@ -3,6 +3,7 @@
 import { mkdir, writeFile } from "fs/promises"
 import path from "path"
 import { prisma } from "@/lib/db"
+import { publicIdNumber } from "@/lib/participant-identity"
 import {
   buildPilotCertificatesPdf,
   certificateValidUntil,
@@ -337,7 +338,7 @@ export async function searchTraineesForCertificatePreviewAction(
       const preview = buildPreviewFromParticipantLike({
         id: p?.id || t.id,
         fullName: t.fullName,
-        idNumber: t.idNumber,
+        idNumber: publicIdNumber(t.idNumber),
         courseDate: p?.courseDate,
         courseType: p?.courseType,
         isExternal: p?.isExternal,
@@ -346,7 +347,7 @@ export async function searchTraineesForCertificatePreviewAction(
       rows.push({
         id: t.id,
         fullName: t.fullName,
-        idNumber: t.idNumber || "",
+        idNumber: publicIdNumber(t.idNumber),
         phone: t.phone || undefined,
         source: "trainee",
         preview,

@@ -9,9 +9,12 @@ import { parseSheetDateValue } from "@/lib/google-sheets/sheet-dates"
 import {
   cleanParticipantPhone,
   indexParticipantsByIdNumber,
+  isInternalIdNumber,
+  isSamePhone,
   isUsableParticipantIdNumber,
   normalizeParticipantIdNumber,
 } from "@/lib/participant-identity"
+import { applyIdNumberToSiblings } from "@/lib/trainee-directory"
 import {
   buildMergedParticipantData,
   type ParticipantUpsertFields,
@@ -591,6 +594,26 @@ async function syncTraineesForParticipants(
     }
   }
 
+  /** מודרכים שנרשמו בלי ת״ז — מועמדים לשדרוג במקום יצירת עותק */
+  const temporaryTrainees = normalizedIds.length
+    ? await prisma.trainee.findMany({
+        where: { idNumber: { startsWith: "temp-" }, phone: { not: null } },
+        select: {
+          id: true,
+          idNumber: true,
+          fullName: true,
+          email: true,
+          phone: true,
+        },
+        orderBy: { updatedAt: "desc" },
+      })
+    : []
+  /** מודרך זמני → ת״ז והמודרך שאליו עוברות שאר ההדרכות שלו */
+  const siblingUpdates = new Map<
+    string,
+    { toTraineeId: string; idNumber: string; phone: string | null }
+  >()
+
   const traineeUpdates: { id: string; data: Prisma.TraineeUpdateInput }[] = []
   const participantLinks: { id: string; traineeId: string }[] = []
   const pendingCreates = new Map<
@@ -603,8 +626,32 @@ async function syncTraineesForParticipants(
   for (const p of relevant) {
     const norm = normalizeParticipantIdNumber(p.idNumber)
     const usable = isUsableParticipantIdNumber(norm)
-    const linked = p.traineeId ? traineeById.get(p.traineeId) : undefined
-    const target = linked || (usable ? traineeByIdNumber.get(norm) : undefined)
+    const currentLink = p.traineeId ? traineeById.get(p.traineeId) : undefined
+    const takenBy = currentLink ? siblingUpdates.get(currentLink.id) : undefined
+    // המודרך הזמני כבר קיבל ת״ז של משתתף אחר — ת״ז שונה היא אדם אחר
+    const linked =
+      usable && takenBy && takenBy.idNumber !== norm ? undefined : currentLink
+    const byIdNumber = usable ? traineeByIdNumber.get(norm) : undefined
+    const linkedIsTemporary = linked
+      ? isInternalIdNumber(linked.idNumber)
+      : false
+    // מודרך זמני מפנה את מקומו למודרך עם הת״ז האמיתית
+    const target =
+      (linkedIsTemporary ? byIdNumber : undefined) ||
+      linked ||
+      byIdNumber ||
+      (usable && !claimedIdNumbers.has(norm)
+        ? temporaryTrainees.find(
+            (t) => !siblingUpdates.has(t.id) && isSamePhone(t.phone, p.phone),
+          )
+        : undefined)
+    if (linked && linkedIsTemporary && target && target.id !== linked.id) {
+      siblingUpdates.set(linked.id, {
+        toTraineeId: target.id,
+        idNumber: norm,
+        phone: p.phone,
+      })
+    }
 
     const fullName = p.fullName.trim() || "ללא שם"
     const email = p.email?.trim() || null
@@ -618,11 +665,18 @@ async function syncTraineesForParticipants(
       // מודרך שנוצר בלי ת״ז (temp-) — משדרגים למזהה האמיתי כשהוא פנוי
       if (
         usable &&
-        target.idNumber.startsWith("temp-") &&
+        isInternalIdNumber(target.idNumber) &&
+        !siblingUpdates.has(target.id) &&
         !claimedIdNumbers.has(norm)
       ) {
         data.idNumber = norm
         claimedIdNumbers.add(norm)
+        traineeByIdNumber.set(norm, target)
+        siblingUpdates.set(target.id, {
+          toTraineeId: target.id,
+          idNumber: norm,
+          phone: p.phone,
+        })
       }
       if (Object.keys(data).length) {
         traineeUpdates.push({ id: target.id, data })
@@ -671,5 +725,9 @@ async function syncTraineesForParticipants(
         }),
       ),
     ])
+  }
+
+  for (const [fromTraineeId, s] of siblingUpdates) {
+    await applyIdNumberToSiblings({ fromTraineeId, ...s })
   }
 }

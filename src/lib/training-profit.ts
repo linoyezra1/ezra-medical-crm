@@ -88,6 +88,23 @@ export function participantPaymentState(
   return { expected, paid, remaining, status }
 }
 
+/** מקור רישום: שובץ למפגש נוסף מהדרכה אחרת — התשלום נשאר בהדרכת המקור */
+export const EXTRA_SESSION_SOURCE = "extra_session"
+
+/**
+ * משתתף ששובץ למפגש נוסף ולא נרשם לו כאן מחיר או תשלום —
+ * הכסף נספר בהדרכת המקור, ולכן אין לו כאן יעד גבייה.
+ */
+export function isPaymentCountedElsewhere(
+  p: { source?: string | null; agreedPrice?: number | null; paidAmount?: number | null },
+): boolean {
+  return (
+    p.source === EXTRA_SESSION_SOURCE &&
+    money(p.agreedPrice) <= 0 &&
+    money(p.paidAmount) <= 0
+  )
+}
+
 /** תעריף למשתתף שיורש כשאין מחיר אישי — רק בתמחור לפי משתתף */
 export function leadFallbackParticipantPrice(
   lead: Pick<Lead, "pricingType" | "pricePerUnit">,

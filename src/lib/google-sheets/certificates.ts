@@ -32,6 +32,7 @@ import {
   formatSheetDateTimeDdMmYyyy,
 } from "@/lib/google-sheets/sheet-dates"
 import { formatLeadCategory } from "@/lib/helpers"
+import { isInternalIdNumber, publicIdNumber } from "@/lib/participant-identity"
 
 /**
  * כותרות עמודות בגיליון «תעודות» — 21 עמודות בסדר קבוע (A–U)
@@ -401,7 +402,7 @@ function participantRow(p: {
 
   return [
     p.fullName || "", // A
-    p.idNumber || "", // B
+    publicIdNumber(p.idNumber), // B
     courseDate, // C — DD/MM/YYYY
     p.email || "", // D
     p.phone || "", // E
@@ -870,7 +871,7 @@ export async function exportTraineesToCertificateSheet(
       // (כינויי participant↔trainee מטופלים גם ב־ensureCertificateDetails)
       return [
         t.fullName || "",
-        t.idNumber || "",
+        publicIdNumber(t.idNumber),
         trainingDateLabel(p?.courseDate, lead?.scheduledStart),
         t.email || "",
         t.phone || "",
@@ -953,7 +954,7 @@ function participantToAppsScriptSyncPayload(
     id: p.id,
     crmId: p.id,
     fullName: sheetText(p.fullName),
-    idNumber: sheetText(p.idNumber),
+    idNumber: publicIdNumber(p.idNumber),
     phone: sheetText(p.phone),
     email: sheetText(p.email),
     courseDate,
@@ -1367,7 +1368,8 @@ export async function ensureCertificateDetailsForParticipantIds(
       const cert = resolveParticipantCertificateCourseType(p)
       const overlay: CrmOverlay = {
         fullName: (p.fullName || p.trainee?.fullName || "").trim(),
-        idNumber: (p.idNumber || p.trainee?.idNumber || "").trim(),
+        idNumber:
+          publicIdNumber(p.idNumber) || publicIdNumber(p.trainee?.idNumber),
         email: (p.email || p.trainee?.email || "").trim(),
         hours: hoursScopeForSheet(cert.courseType, cert.courseTypeOther),
         courseDate: trainingDateLabel(p.courseDate, p.lead?.scheduledStart),
@@ -1388,7 +1390,7 @@ export async function ensureCertificateDetailsForParticipantIds(
       if (overlayById.has(t.id)) continue
       overlayById.set(t.id, {
         fullName: (t.fullName || "").trim(),
-        idNumber: (t.idNumber || "").trim(),
+        idNumber: publicIdNumber(t.idNumber),
         email: (t.email || "").trim(),
         hours: "",
         courseDate: "",
@@ -1445,7 +1447,12 @@ export async function ensureCertificateDetailsForParticipantIds(
             values: [[fullName]],
           })
         }
-        if (crm.idNumber && crm.idNumber !== idNumber) {
+        // גם מנקה temp-… שנכתב בעבר לגיליון כשאין ת״ז ב־CRM
+        if (
+          crm.idNumber
+            ? crm.idNumber !== idNumber
+            : isInternalIdNumber(idNumber)
+        ) {
           idNumber = crm.idNumber
           updates.push({
             range: sheetA1(tab, `B${rowIndex}`),

@@ -1,8 +1,11 @@
 import { randomUUID } from "crypto"
 import { prisma } from "@/lib/db"
 import {
+  isInternalIdNumber,
+  isSamePhone,
   isUsableParticipantIdNumber,
   normalizeParticipantIdNumber,
+  phoneKey,
 } from "@/lib/participant-identity"
 
 export type ParticipantContactInput = {
@@ -12,6 +15,54 @@ export type ParticipantContactInput = {
   email?: string | null
   phone?: string | null
   traineeId?: string | null
+}
+
+/** מודרך לפי טלפון בלבד (050-… / 972… נחשבים זהים) — המעודכן האחרון */
+async function findTraineeByPhone(
+  phone: string | null,
+  opts?: { withoutIdOnly?: boolean },
+) {
+  const key = phoneKey(phone)
+  if (!key) return null
+  const rows = await prisma.trainee.findMany({
+    where: {
+      // סינון גס ב-DB; ההשוואה המדויקת על הספרות בלבד
+      phone: { endsWith: key.slice(-2) },
+      ...(opts?.withoutIdOnly ? { idNumber: { startsWith: "temp-" } } : {}),
+    },
+    orderBy: { updatedAt: "desc" },
+  })
+  return rows.find((t) => isSamePhone(t.phone, phone)) ?? null
+}
+
+/**
+ * כשמתגלה ת״ז אמיתית — משלים אותה גם בשאר ההדרכות של אותו מודרך.
+ * רק למשתתפים בלי ת״ז, ולא למי שרשום עם טלפון אחר.
+ */
+export async function applyIdNumberToSiblings(opts: {
+  fromTraineeId: string
+  toTraineeId: string
+  idNumber: string
+  phone: string | null
+}): Promise<void> {
+  const rows = await prisma.participant.findMany({
+    where: { traineeId: opts.fromTraineeId },
+    select: { id: true, phone: true, idNumber: true },
+  })
+  const ids = rows
+    .filter(
+      (r) =>
+        !isUsableParticipantIdNumber(r.idNumber) &&
+        (!phoneKey(r.phone) ||
+          !phoneKey(opts.phone) ||
+          isSamePhone(r.phone, opts.phone)),
+    )
+    .map((r) => r.id)
+  if (!ids.length) return
+  await prisma.participant.updateMany({
+    where: { id: { in: ids } },
+    data: { idNumber: opts.idNumber, traineeId: opts.toTraineeId },
+  })
 }
 
 /**
@@ -29,11 +80,8 @@ export async function upsertTraineeFromParticipant(data: {
   const phone = data.phone?.trim() || null
   const email = data.email?.trim() || null
 
-  if (!idNumber && phone) {
-    const byPhone = await prisma.trainee.findFirst({
-      where: { phone },
-      orderBy: { updatedAt: "desc" },
-    })
+  if (!isUsableParticipantIdNumber(idNumber) && phone) {
+    const byPhone = await findTraineeByPhone(phone)
     if (byPhone) {
       return prisma.trainee.update({
         where: { id: byPhone.id },
@@ -43,6 +91,32 @@ export async function upsertTraineeFromParticipant(data: {
           phone,
         },
       })
+    }
+  }
+
+  // נרשם בעבר בלי ת״ז וכעת עם — משדרגים את אותו מודרך במקום ליצור עותק
+  if (isUsableParticipantIdNumber(idNumber)) {
+    const existing = await prisma.trainee.findUnique({ where: { idNumber } })
+    const temporary = existing
+      ? null
+      : await findTraineeByPhone(phone, { withoutIdOnly: true })
+    if (temporary) {
+      const upgraded = await prisma.trainee.update({
+        where: { id: temporary.id },
+        data: {
+          fullName,
+          idNumber,
+          email: email ?? undefined,
+          phone: phone ?? undefined,
+        },
+      })
+      await applyIdNumberToSiblings({
+        fromTraineeId: upgraded.id,
+        toTraineeId: upgraded.id,
+        idNumber,
+        phone,
+      })
+      return upgraded
     }
   }
 
@@ -83,7 +157,22 @@ export async function syncParticipantContactToTrainee(
     const linked = await prisma.trainee.findUnique({
       where: { id: p.traineeId },
     })
-    if (linked) {
+    // ת״ז קודמת לטלפון: אם הת״ז הקודמת עדיין רשומה בהדרכה אחרת של המודרך,
+    // ת״ז שונה כאן היא אדם אחר (למשל בן משפחה שאוחד לפי טלפון) ולא תיקון הקלדה
+    const isAnotherPerson =
+      linked != null &&
+      isUsableParticipantIdNumber(idNumber) &&
+      isUsableParticipantIdNumber(linked.idNumber) &&
+      idNumber !== normalizeParticipantIdNumber(linked.idNumber) &&
+      (await prisma.participant.findFirst({
+        where: {
+          traineeId: linked.id,
+          idNumber: linked.idNumber,
+          id: { not: p.id },
+        },
+        select: { id: true },
+      })) != null
+    if (linked && !isAnotherPerson) {
       let nextIdNumber = linked.idNumber
       if (
         isUsableParticipantIdNumber(idNumber) &&
@@ -108,16 +197,16 @@ export async function syncParticipantContactToTrainee(
             where: { id: p.id },
             data: { traineeId: clash.id },
           })
+          if (isInternalIdNumber(linked.idNumber)) {
+            await applyIdNumberToSiblings({
+              fromTraineeId: linked.id,
+              toTraineeId: clash.id,
+              idNumber,
+              phone,
+            })
+          }
           return clash.id
         }
-      } else if (
-        isUsableParticipantIdNumber(idNumber) &&
-        linked.idNumber.startsWith("temp-")
-      ) {
-        const clash = await prisma.trainee.findUnique({
-          where: { idNumber },
-        })
-        if (!clash) nextIdNumber = idNumber
       }
 
       await prisma.trainee.update({
@@ -131,6 +220,17 @@ export async function syncParticipantContactToTrainee(
             : {}),
         },
       })
+      if (
+        nextIdNumber !== linked.idNumber &&
+        isInternalIdNumber(linked.idNumber)
+      ) {
+        await applyIdNumberToSiblings({
+          fromTraineeId: linked.id,
+          toTraineeId: linked.id,
+          idNumber: nextIdNumber,
+          phone,
+        })
+      }
       return linked.id
     }
   }

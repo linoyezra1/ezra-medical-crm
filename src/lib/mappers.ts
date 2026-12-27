@@ -25,6 +25,7 @@ import { currentStockOf } from "@/lib/inventory-stock";
 import { parseSessionsJson, type TrainingSessionSlot } from "@/lib/payment";
 import { formatInJerusalem } from "@/lib/timezone";
 import { formatParticipantAddedByLabel } from "@/lib/participant-added-by";
+import { publicIdNumber } from "@/lib/participant-identity";
 import {
   parseAssignedSessionIds,
   parseTripBillingJson,
@@ -529,7 +530,7 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
   return {
     id: db.id,
     fullName: db.fullName,
-    idNumber: db.idNumber,
+    idNumber: publicIdNumber(db.idNumber),
     phone: db.phone || undefined,
     email: db.email || undefined,
     isExternal,

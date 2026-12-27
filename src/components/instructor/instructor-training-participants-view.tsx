@@ -33,7 +33,7 @@ export function InstructorTrainingParticipantsView({
   token: string
   leadId: string
 }) {
-  const { leads } = useApp()
+  const { leads, refresh } = useApp()
   const [ready, setReady] = useState(false)
   const [name, setName] = useState("")
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -118,11 +118,16 @@ export function InstructorTrainingParticipantsView({
     const ok = window.confirm(`למחוק את ${p.name} מרשימת המשתתפים?`)
     if (!ok) return
     setBusyId(p.id)
-    await removeParticipant(p.id, leadId)
+    const res = await removeParticipant(p.id, leadId)
     setBusyId(null)
+    if (!res.ok) {
+      toast.error(res.error)
+      return
+    }
     setParticipants((prev) => prev.filter((x) => x.id !== p.id))
     if (selected?.id === p.id) setSelected(null)
     toast.success("המשתתף נמחק")
+    refresh()
   }
 
   if (!ready) return null

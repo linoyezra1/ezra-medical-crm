@@ -67,6 +67,8 @@ interface AppState {
   clientLeads: (clientId: string) => Lead[];
   findClientByPhone: (phone: string) => Client | undefined;
   updateTraineeLocal: (id: string, patch: Partial<Trainee>) => void;
+  /** מסיר מודרך והרישומים שלו מהמסך מיד אחרי מחיקה ב-DB */
+  removeTraineeLocal: (id: string, idNumber?: string) => void;
   setInventoryLocal: (items: InventoryItem[]) => void;
   updateSettings: (patch: Partial<BusinessSettings>) => void;
   addInstructorLocal: (instructor: InstructorProfile) => void;
@@ -146,6 +148,21 @@ export function AppProvider({
   const updateTraineeLocal = useCallback((id: string, patch: Partial<Trainee>) => {
     setTrainees((prev) =>
       prev.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
+    );
+  }, []);
+
+  const removeTraineeLocal = useCallback((id: string, idNumber?: string) => {
+    setTrainees((prev) => prev.filter((t) => t.id !== id));
+    setLeads((prev) =>
+      prev.map((l) => {
+        const participants = l.participants.filter(
+          (p) =>
+            p.traineeId !== id && !(idNumber && p.idNumber === idNumber),
+        );
+        return participants.length === l.participants.length
+          ? l
+          : { ...l, participants };
+      }),
     );
   }, []);
 
@@ -488,6 +505,7 @@ export function AppProvider({
       clientLeads,
       findClientByPhone,
       updateTraineeLocal,
+      removeTraineeLocal,
       setInventoryLocal,
       updateSettings,
       addInstructorLocal,
@@ -516,6 +534,7 @@ export function AppProvider({
       clientLeads,
       findClientByPhone,
       updateTraineeLocal,
+      removeTraineeLocal,
       setInventoryLocal,
       updateSettings,
       addInstructorLocal,
