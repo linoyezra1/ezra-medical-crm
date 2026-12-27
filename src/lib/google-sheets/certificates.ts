@@ -507,11 +507,15 @@ export async function exportLeadParticipantsToSheets(
       return { ok: true, exported: 0, attendanceUpdated: 0 }
     }
 
+    // I–M: סטטוסי תעודה קיימים (I/J) + מזהה משתתף (M)
     const existing = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: sheetA1(tab, SHEET_RANGE_CRM_IDS),
+      range: sheetA1(tab, "I:M"),
     })
-    const rowById = crmIdRowMap(existing.data.values)
+    const existingRows = existing.data.values || []
+    const rowById = crmIdRowMap(
+      existingRows.map((r) => [r[COL.crmId - COL.cardPrinted]]),
+    )
 
     const rowIndexFor = (p: { id: string; traineeId: string | null }) =>
       rowById.get(p.id) || (p.traineeId ? rowById.get(p.traineeId) : undefined)
@@ -539,9 +543,20 @@ export async function exportLeadParticipantsToSheets(
         values: [sheetTailCells(p)],
       })
       const [physicalStatus, digitalStatus] = sheetCertStatusCells(p)
+      // סטטוס ניתאי/יוסי שנכתב בגיליון נשמר — לא נדרס ב-TRUE/FALSE
+      const [sheetPhysical, sheetDigital] = existingRows[rowIndex - 1] || []
       certStatusUpdates.push({
         range: sheetA1(tab, `I${rowIndex}:J${rowIndex}`),
-        values: [[physicalStatus, digitalStatus]],
+        values: [
+          [
+            isExternalCertifierSheetValue(sheetPhysical)
+              ? String(sheetPhysical)
+              : physicalStatus,
+            isExternalCertifierSheetValue(sheetDigital)
+              ? String(sheetDigital)
+              : digitalStatus,
+          ],
+        ],
       })
       const pdfUrl =
         p.certificateUrl?.trim() || p.trainee?.certificateUrl?.trim() || ""
@@ -2252,15 +2267,74 @@ export async function markDigitalCertificatesIssued(
   }
 }
 
+/** סטטוסי ניתאי/יוסי כפי שהם כתובים בעמודות I/J — ישירות מהגיליון */
+async function readExternalCertifierStatuses(): Promise<
+  SheetCertificateStatusRow[]
+> {
+  if (!isGoogleSheetsConfigured()) return []
+  try {
+    const sheets = await getSheetsClient()
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: getSpreadsheetId(),
+      range: sheetA1(getSheetTabName(), SHEET_RANGE_DATA),
+    })
+    return externalCertifierStatusesFromRows(res.data.values || [])
+  } catch (err) {
+    console.error("[readExternalCertifierStatuses]", err)
+    return []
+  }
+}
+
+export function externalCertifierStatusesFromRows(
+  rows: unknown[][],
+): SheetCertificateStatusRow[] {
+  const out: SheetCertificateStatusRow[] = []
+  for (const row of rows) {
+    const crmId = String(row[COL.crmId] ?? "").trim()
+    if (!crmId) continue
+    const physical = row[COL.cardPrinted]
+    const digital = row[COL.emailSent]
+    const hasPhysical = isExternalCertifierSheetValue(physical)
+    const hasDigital = isExternalCertifierSheetValue(digital)
+    if (!hasPhysical && !hasDigital) continue
+    out.push({
+      crmId,
+      ...(hasPhysical ? { physicalPrinted: physical } : {}),
+      ...(hasDigital ? { digitalSent: digital } : {}),
+    })
+  }
+  return out
+}
+
+/** הטקסט המפורש מהגיליון גובר על TRUE/FALSE שמגיע מ-getStatuses */
+export function mergeExternalCertifierStatuses(
+  base: SheetCertificateStatusRow[],
+  external: SheetCertificateStatusRow[],
+): SheetCertificateStatusRow[] {
+  const byId = new Map(external.map((row) => [row.crmId, row]))
+  const merged = base.map((row) => {
+    const text = byId.get(row.crmId)
+    if (!text) return row
+    byId.delete(row.crmId)
+    return { ...row, ...text }
+  })
+  return [...merged, ...byId.values()]
+}
+
 /** סנכרון דו-כיווני: משיכת I/J מהגיליון → CRM (מילון סטטוסים + isCompleted) */
 export async function syncCertificateFlagsFromSheets(): Promise<{
   ok: true
   updated: number
   autoCompleted: number
 } | { ok: false; error: string }> {
-  const webhook = await fetchCertificateStatusesFromAppsScript()
+  const [webhook, external] = await Promise.all([
+    fetchCertificateStatusesFromAppsScript(),
+    readExternalCertifierStatuses(),
+  ])
   if (webhook.ok) {
-    const applied = await applyCertificateStatuses(webhook.statuses)
+    const applied = await applyCertificateStatuses(
+      mergeExternalCertifierStatuses(webhook.statuses, external),
+    )
     return { ok: true, ...applied }
   }
   console.warn("[certificates:sync] getStatuses-fallback", webhook.error)

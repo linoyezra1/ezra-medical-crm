@@ -8,6 +8,7 @@ import {
   Bell,
   Boxes,
   CalendarDays,
+  ChartColumn,
   Contact,
   Globe,
   GraduationCap,
@@ -51,6 +52,7 @@ type NavItem = {
 }
 
 const MORE: NavItem[] = [
+  { href: "/analytics", label: "ניתוח נתונים", icon: ChartColumn },
   { href: "/inquiries", label: "מתעניינים", icon: UserPlus },
   { href: "/website-leads", label: "מתעניינים מהאתר", icon: Globe },
   { href: "/outreach-leads", label: "לידים לשיווק", icon: MessageCircle },

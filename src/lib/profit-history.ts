@@ -53,7 +53,7 @@ function toDateKey(isoOrDate: string | undefined, fallback: string): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function monthLabel(monthKey: string): string {
+export function monthLabel(monthKey: string): string {
   const [y, m] = monthKey.split("-").map(Number)
   const d = new Date(y, (m || 1) - 1, 1)
   return new Intl.DateTimeFormat("he-IL", {
