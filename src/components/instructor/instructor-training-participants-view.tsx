@@ -20,6 +20,7 @@ import {
   setParticipantAttended,
 } from "@/lib/actions"
 import { formatDateWithWeekday } from "@/lib/helpers"
+import { isWixSource } from "@/lib/participant-source"
 import { useApp } from "@/lib/store"
 import type { Participant } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -64,10 +65,7 @@ export function InstructorTrainingParticipantsView({
 
   const wixParticipants = useMemo(
     () =>
-      participants.filter((p) => {
-        const src = (p.source || "").trim().toLowerCase()
-        return src === "wix"
-      }),
+      participants.filter((p) => isWixSource(p.source)),
     [participants],
   )
 

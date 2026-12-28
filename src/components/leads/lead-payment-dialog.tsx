@@ -30,6 +30,8 @@ type Props = {
   lead: Lead
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** אחרי רישום, תיקון או מחיקה של תשלום */
+  onSaved?: () => void
 }
 
 type LeadPaymentRow = {
@@ -59,7 +61,7 @@ const emptyEdit = (): EditForm => ({
   pin: "",
 })
 
-export function LeadPaymentDialog({ lead, open, onOpenChange }: Props) {
+export function LeadPaymentDialog({ lead, open, onOpenChange, onSaved }: Props) {
   const { refresh } = useApp()
   const [saving, setSaving] = useState(false)
   const [loadingPayments, setLoadingPayments] = useState(false)
@@ -149,6 +151,7 @@ export function LeadPaymentDialog({ lead, open, onOpenChange }: Props) {
     }
     toast.success("התשלום נרשם")
     refresh()
+    onSaved?.()
     await reloadPayments()
     setAmount("")
     setForm((f) => ({
@@ -200,6 +203,7 @@ export function LeadPaymentDialog({ lead, open, onOpenChange }: Props) {
     toast.success("התשלום עודכן")
     setEditingId(null)
     refresh()
+    onSaved?.()
     await reloadPayments()
   }
 
@@ -220,6 +224,7 @@ export function LeadPaymentDialog({ lead, open, onOpenChange }: Props) {
     setDeleteId(null)
     setDeletePin("")
     refresh()
+    onSaved?.()
     await reloadPayments()
   }
 

@@ -30,6 +30,7 @@ import * as XLSX from "xlsx"
 import { ExamScoreBadge } from "@/components/exam/exam-score-badge"
 import { CertifyingBodyBadge } from "@/components/leads/certifying-body-badge"
 import { SessionMeetingBadge } from "@/components/leads/session-meeting-badge"
+import { WixTag } from "@/components/leads/wix-tag"
 import { TraineeContactDetailsPanel } from "@/components/clients/trainee-contact-details-panel"
 import {
   CertificateStatusBadge,
@@ -874,6 +875,11 @@ export function TraineesPanel() {
                                 </span>
                                 {t.isExternal ? <ExternalTag /> : null}
                               </span>
+                              {t.filledOnSite ? (
+                                <span className="mt-0.5 flex ps-5.5">
+                                  <WixTag />
+                                </span>
+                              ) : null}
                             </button>
                           </td>
                           <td className="max-w-0 truncate px-2 py-2">
@@ -1042,6 +1048,7 @@ export function TraineesPanel() {
                           {t.idNumber}
                         </span>
                         {t.isExternal ? <ExternalTag /> : null}
+                        {t.filledOnSite ? <WixTag /> : null}
                       </p>
                       <p className="mt-1 text-[11px] text-primary">
                         הדרכה דרך: {via}

@@ -14,6 +14,7 @@ import {
   isUsableParticipantIdNumber,
   normalizeParticipantIdNumber,
 } from "@/lib/participant-identity"
+import { WIX_SOURCE } from "@/lib/participant-source"
 import { applyIdNumberToSiblings } from "@/lib/trainee-directory"
 import {
   buildMergedParticipantData,
@@ -205,7 +206,7 @@ function toUpsertFields(row: ParsedRow): ParticipantUpsertFields {
     satisfaction: row.satisfaction || undefined,
     kitInterest: row.kitInterest || undefined,
     feedback: row.feedback || undefined,
-    source: "Wix",
+    source: WIX_SOURCE,
   }
 }
 

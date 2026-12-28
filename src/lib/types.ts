@@ -147,6 +147,8 @@ export interface Participant {
   paymentReceivedBy?: string;
   paymentReceiptIssued?: boolean;
   source?: string;
+  /** מילא טופס דרך האתר — תווית WIX */
+  filledOnSite?: boolean;
   /** מי הכניס את המשתתף להדרכה */
   addedBy?: string;
   /** הערות פנימיות */
@@ -233,6 +235,8 @@ export interface Trainee {
   email?: string;
   /** שויך כמשתתף חיצוני לפחות בהדרכה אחת */
   isExternal?: boolean;
+  /** מילא טופס דרך האתר — תווית WIX */
+  filledOnSite?: boolean;
   certificateEmailSent: boolean;
   certificateCardPrinted: boolean;
   /** תווית סטטוס דיגיטלי לתצוגה (למשל תעודות מניתאי ממתין) */

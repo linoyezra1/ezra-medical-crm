@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Loader2, RefreshCw, Search } from "lucide-react"
+import { CreditCard, Loader2, RefreshCw, Search } from "lucide-react"
+import { toast } from "sonner"
 import { getAllPaymentTransactionsAction } from "@/lib/actions"
 import { formatCurrency, formatDate } from "@/lib/helpers"
 import { PAYMENT_METHODS, PAYMENT_RECEIVERS } from "@/lib/payment"
@@ -12,6 +13,7 @@ import {
   PAYMENT_TRANSACTION_TYPE_LABELS,
   PAYMENT_TRANSACTION_TYPES,
   paymentMethodLabel,
+  paymentTargetOf,
   summarizePaymentTransactions,
   uniqueReceivedByOptions,
   type PaymentLedgerStatus,
@@ -23,8 +25,19 @@ import {
   type ProfitTransaction,
 } from "@/lib/profit-history"
 import { useApp } from "@/lib/store"
+import {
+  isPaymentCountedElsewhere,
+  leadFallbackParticipantPrice,
+} from "@/lib/training-profit"
+import type { Lead, Participant } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/components/app-shell"
+import { LeadPaymentDialog } from "@/components/leads/lead-payment-dialog"
+import { ParticipantPaymentDialog } from "@/components/leads/participant-payment-dialog"
+import {
+  TrainingSalePaymentDialog,
+  type PayableSale,
+} from "@/components/leads/training-sale-payment-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -100,7 +113,7 @@ function netProfitForPaymentFilters(
 }
 
 export function PaymentHistoryView() {
-  const { leads, equipment, settings, instructors } = useApp()
+  const { leads, equipment, settings, instructors, refresh } = useApp()
   const [rows, setRows] = useState<PaymentTransaction[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -114,6 +127,16 @@ export function PaymentHistoryView() {
     PaymentLedgerStatus | typeof ALL
   >(ALL)
   const [search, setSearch] = useState("")
+
+  const [payLead, setPayLead] = useState<Lead | null>(null)
+  const [payParticipant, setPayParticipant] = useState<{
+    lead: Lead
+    participant: Participant
+  } | null>(null)
+  const [paySale, setPaySale] = useState<{
+    leadId: string
+    sale: PayableSale
+  } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -131,6 +154,32 @@ export function PaymentHistoryView() {
   useEffect(() => {
     void load()
   }, [load])
+
+  /** פותח את אותו חלון תשלום שנפתח מתוך ההדרכה, על אותה רשומה */
+  const openPayment = (tx: PaymentTransaction) => {
+    const target = paymentTargetOf(tx)
+    if (!target) return
+    if (target.kind === "sale" && tx.sale) {
+      setPaySale({
+        leadId: tx.trainingId || "",
+        sale: { id: target.id, paymentMethod: tx.paymentMethod, ...tx.sale },
+      })
+      return
+    }
+    const lead = leads.find((l) => l.id === tx.trainingId)
+    if (lead && target.kind === "lead") {
+      setPayLead(lead)
+      return
+    }
+    const participant = lead?.participants.find((p) => p.id === target.id)
+    if (lead && participant) {
+      setPayParticipant({ lead, participant })
+      return
+    }
+    toast.error("הנתונים התעדכנו בינתיים — מרענן, נסו שוב בעוד רגע")
+    refresh()
+    void load()
+  }
 
   const filtered = useMemo(
     () =>
@@ -395,7 +444,7 @@ export function PaymentHistoryView() {
           {/* מובייל — כרטיסים */}
           <div className="space-y-2 md:hidden">
             {filtered.map((tx) => (
-              <MobileTxCard key={tx.id} tx={tx} />
+              <MobileTxCard key={tx.id} tx={tx} onPay={openPayment} />
             ))}
           </div>
 
@@ -412,6 +461,7 @@ export function PaymentHistoryView() {
                   <th className="px-3 py-2 font-medium">מי גבה</th>
                   <th className="px-3 py-2 font-medium">נגבה</th>
                   <th className="px-3 py-2 font-medium">סטטוס</th>
+                  <th className="px-3 py-2" aria-label="רישום תשלום" />
                 </tr>
               </thead>
               <tbody>
@@ -448,8 +498,11 @@ export function PaymentHistoryView() {
                           STATUS_CLASS[tx.paymentStatus],
                         )}
                       >
-                        {PAYMENT_LEDGER_STATUS_LABELS[tx.paymentStatus]}
+                        {statusLabel(tx)}
                       </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-left">
+                      <PayButton tx={tx} onPay={openPayment} />
                     </td>
                   </tr>
                 ))}
@@ -458,7 +511,56 @@ export function PaymentHistoryView() {
           </div>
         </>
       )}
+
+      {payLead ? (
+        <LeadPaymentDialog
+          lead={payLead}
+          open
+          onOpenChange={(open) => !open && setPayLead(null)}
+          onSaved={() => void load()}
+        />
+      ) : null}
+      <ParticipantPaymentDialog
+        leadId={payParticipant?.lead.id ?? ""}
+        participant={payParticipant?.participant ?? null}
+        open={Boolean(payParticipant)}
+        onOpenChange={(open) => !open && setPayParticipant(null)}
+        fallbackPrice={
+          payParticipant && !isPaymentCountedElsewhere(payParticipant.participant)
+            ? leadFallbackParticipantPrice(payParticipant.lead)
+            : 0
+        }
+        onSaved={() => void load()}
+      />
+      <TrainingSalePaymentDialog
+        leadId={paySale?.leadId ?? ""}
+        sale={paySale?.sale ?? null}
+        onClose={() => setPaySale(null)}
+        onSaved={() => void load()}
+      />
     </div>
+  )
+}
+
+function statusLabel(tx: PaymentTransaction): string {
+  return tx.isBalance
+    ? "יתרה לתשלום"
+    : PAYMENT_LEDGER_STATUS_LABELS[tx.paymentStatus]
+}
+
+function PayButton({
+  tx,
+  onPay,
+}: {
+  tx: PaymentTransaction
+  onPay: (tx: PaymentTransaction) => void
+}) {
+  if (!paymentTargetOf(tx)) return null
+  return (
+    <Button type="button" size="sm" onClick={() => onPay(tx)}>
+      <CreditCard className="size-3.5" />
+      רישום תשלום
+    </Button>
   )
 }
 
@@ -492,7 +594,13 @@ function TrainingCell({ tx }: { tx: PaymentTransaction }) {
   )
 }
 
-function MobileTxCard({ tx }: { tx: PaymentTransaction }) {
+function MobileTxCard({
+  tx,
+  onPay,
+}: {
+  tx: PaymentTransaction
+  onPay: (tx: PaymentTransaction) => void
+}) {
   return (
     <div className="rounded-xl border border-border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
@@ -512,7 +620,7 @@ function MobileTxCard({ tx }: { tx: PaymentTransaction }) {
               STATUS_CLASS[tx.paymentStatus],
             )}
           >
-            {PAYMENT_LEDGER_STATUS_LABELS[tx.paymentStatus]}
+            {statusLabel(tx)}
           </p>
         </div>
       </div>
@@ -522,8 +630,9 @@ function MobileTxCard({ tx }: { tx: PaymentTransaction }) {
           גבה: {tx.receivedBy}
         </span>
       </div>
-      <div className="mt-1.5 text-xs">
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
         <TrainingCell tx={tx} />
+        <PayButton tx={tx} onPay={onPay} />
       </div>
     </div>
   )

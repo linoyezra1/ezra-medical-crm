@@ -11,7 +11,10 @@ import {
   mapTask,
   mapTrainee,
 } from "@/lib/mappers";
+import { phoneKey } from "@/lib/participant-identity";
+import { isWixSource } from "@/lib/participant-source";
 import { parseSessionsJson } from "@/lib/payment";
+import { isFilledOnSite, loadSitePhoneKeys } from "@/lib/site-registrations";
 import type {
   BusinessSettings,
   Client,
@@ -102,6 +105,7 @@ export async function loadAppData(): Promise<AppData> {
       traineesDb,
       inventoryDb,
       instructorsDb,
+      sitePhones,
     ] = await Promise.all([
       prisma.lead.findMany({
         include: {
@@ -158,9 +162,18 @@ export async function loadAppData(): Promise<AppData> {
         orderBy: { name: "asc" },
       }),
       prisma.instructor.findMany({ orderBy: { name: "asc" } }),
+      loadSitePhoneKeys(),
     ]);
 
     const leads = leadsDb.filter((l) => l.activityType !== "equipment").map(mapLead);
+    /** מודרכים שמילאו את טופס Wix באחת ההדרכות, גם אם עוד לא סומנה נוכחות */
+    const wixTraineeIds = new Set<string>();
+    for (const lead of leads) {
+      for (const p of lead.participants) {
+        p.filledOnSite = isFilledOnSite(p, sitePhones);
+        if (p.traineeId && isWixSource(p.source)) wixTraineeIds.add(p.traineeId);
+      }
+    }
 
     const equipment = leadsDb
       .filter((l) => l.activityType === "equipment" || l.activityType === "combined")
@@ -168,7 +181,10 @@ export async function loadAppData(): Promise<AppData> {
 
     const clients = accounts.map(mapClient);
     const tasks = tasksDb.map(mapTask);
-    const trainees = traineesDb.map(mapTrainee);
+    const trainees = traineesDb.map((t) => ({
+      ...mapTrainee(t),
+      filledOnSite: wixTraineeIds.has(t.id) || sitePhones.has(phoneKey(t.phone)),
+    }));
     const inventory = inventoryDb.map(mapInventoryItem);
     const instructors = instructorsDb.map(mapInstructor);
     const businessSettings = mapSettings(settings, assets);

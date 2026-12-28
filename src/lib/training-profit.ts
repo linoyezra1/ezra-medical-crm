@@ -4,6 +4,7 @@ import {
   PAID_PAYMENT_STATUS,
   TRAINING_SALE_PAID,
 } from "@/lib/payment"
+import { isExtraSessionSource } from "@/lib/participant-source"
 import type { InstructorProfile, Lead, Participant } from "@/lib/types"
 import { isTripEscortLead } from "@/lib/trip-escort"
 
@@ -88,9 +89,6 @@ export function participantPaymentState(
   return { expected, paid, remaining, status }
 }
 
-/** מקור רישום: שובץ למפגש נוסף מהדרכה אחרת — התשלום נשאר בהדרכת המקור */
-export const EXTRA_SESSION_SOURCE = "extra_session"
-
 /**
  * משתתף ששובץ למפגש נוסף ולא נרשם לו כאן מחיר או תשלום —
  * הכסף נספר בהדרכת המקור, ולכן אין לו כאן יעד גבייה.
@@ -99,7 +97,7 @@ export function isPaymentCountedElsewhere(
   p: { source?: string | null; agreedPrice?: number | null; paidAmount?: number | null },
 ): boolean {
   return (
-    p.source === EXTRA_SESSION_SOURCE &&
+    isExtraSessionSource(p.source) &&
     money(p.agreedPrice) <= 0 &&
     money(p.paidAmount) <= 0
   )

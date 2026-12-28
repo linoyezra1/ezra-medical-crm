@@ -4,6 +4,7 @@ import {
   isUsableParticipantIdNumber,
   normalizeParticipantIdNumber,
 } from "@/lib/participant-identity"
+import { mergeParticipantSource } from "@/lib/participant-source"
 import { resolveParticipantCertifyingBodyOnCreate } from "@/lib/certifying-body"
 import { syncParticipantContactToTrainee } from "@/lib/trainee-directory"
 
@@ -178,7 +179,7 @@ export function buildMergedParticipantData(
       existing.shippingZip,
       mode,
     ),
-    source: textOrEmpty(incoming.source) || existing.source || "manual",
+    source: mergeParticipantSource(incoming.source, existing.source),
     isExternal: mergeOptionalBool(incoming.isExternal, existing.isExternal),
     isLead: mergeOptionalBool(incoming.isLead, existing.isLead),
     courseType: mergeTextField(incoming.courseType, existing.courseType, mode),

@@ -36,6 +36,10 @@ import {
 } from "@/lib/payment";
 import {
   EXTRA_SESSION_SOURCE,
+  isExtraSessionSource,
+} from "@/lib/participant-source";
+import { isFilledOnSite, loadSitePhoneKeys } from "@/lib/site-registrations";
+import {
   isPaymentCountedElsewhere,
   isTrainingFullySettled,
 } from "@/lib/training-profit";
@@ -2087,6 +2091,7 @@ export async function getAllPaymentTransactionsAction(): Promise<
             leadId: true,
             quantity: true,
             unitSellingPrice: true,
+            receiptIssued: true,
             paymentStatus: true,
             paymentMethod: true,
             createdAt: true,
@@ -2219,6 +2224,7 @@ export async function getAllPaymentTransactionsAction(): Promise<
         itemName: s.inventoryItem?.name || "פריט",
         quantity: s.quantity,
         unitSellingPrice: s.unitSellingPrice,
+        receiptIssued: s.receiptIssued,
         paymentStatus: s.paymentStatus,
         paymentMethod: s.paymentMethod,
         participantName: s.participant?.fullName,
@@ -2243,6 +2249,7 @@ export async function getAllPaymentTransactionsAction(): Promise<
         for (const payment of lead.leadPayments) {
           const row = buildTrainingBaseTransaction({
             id: `${lead.id}:${payment.id}`,
+            leadId: lead.id,
             fullName: lead.fullName,
             amount: payment.amount,
             paymentStatus: PAID_PAYMENT_STATUS,
@@ -2254,12 +2261,33 @@ export async function getAllPaymentTransactionsAction(): Promise<
           })
           if (row) rows.push(row)
         }
+        // תשלום חלקי — היתרה נשארת בממתינים עד שהיא נגבית
+        const paid = lead.leadPayments.reduce(
+          (sum, payment) => sum + positiveAmount(payment.amount),
+          0,
+        )
+        const balance = buildTrainingBaseTransaction({
+          id: `${lead.id}:balance`,
+          leadId: lead.id,
+          isBalance: true,
+          fullName: lead.fullName,
+          amount: positiveAmount(lead.agreedPrice) - paid,
+          paymentStatus: null,
+          paymentDate: null,
+          paymentMethod: null,
+          paymentReceivedBy: null,
+          createdAt: lead.createdAt,
+          trainingDate: lead.scheduledStart,
+        })
+        if (balance && isPendingPaymentVisibleForLead(lead)) rows.push(balance)
         continue
       }
       const row = buildTrainingBaseTransaction({
         id: lead.id,
+        leadId: lead.id,
         fullName: lead.fullName,
-        amount: lead.paidAmount ?? lead.agreedPrice,
+        // 0 נשאר אחרי מחיקת התשלום היחיד — אז הסכום הממתין הוא מחיר ההדרכה
+        amount: positiveAmount(lead.paidAmount) || lead.agreedPrice,
         paymentStatus: lead.paymentStatus,
         paymentDate: lead.paymentDate,
         paymentMethod: lead.paymentMethod,
@@ -2541,10 +2569,13 @@ export async function updateParticipantDetails(
 }
 
 export async function fetchLeadParticipants(leadId: string) {
-  const rows = await prisma.participant.findMany({
-    where: { leadId },
-    orderBy: { createdAt: "asc" },
-  });
+  const [rows, sitePhones] = await Promise.all([
+    prisma.participant.findMany({
+      where: { leadId },
+      orderBy: { createdAt: "asc" },
+    }),
+    loadSitePhoneKeys(),
+  ]);
   return rows.map((p) => ({
     id: p.id,
     name: p.fullName,
@@ -2579,6 +2610,7 @@ export async function fetchLeadParticipants(leadId: string) {
     paymentReceivedBy: p.paymentReceivedBy || undefined,
     paymentReceiptIssued: Boolean(p.paymentReceiptIssued),
     source: p.source || undefined,
+    filledOnSite: isFilledOnSite(p, sitePhones),
     notes: p.notes || undefined,
     certifyingBody: normalizeCertifyingBody(
       (p as { certifyingBody?: string | null }).certifyingBody,
@@ -4587,7 +4619,7 @@ export async function transferParticipantToLead(
               ? participant.agreedPrice
               : match.agreedPrice,
           source:
-            participant.source === EXTRA_SESSION_SOURCE
+            isExtraSessionSource(participant.source)
               ? match.source
               : participant.source || match.source,
         },

@@ -38,6 +38,8 @@ type Props = {
   onOpenChange: (open: boolean) => void
   /** תעריף למשתתף של ההדרכה — מחיר היעד כשאין מחיר אישי */
   fallbackPrice?: number
+  /** אחרי שמירה מוצלחת */
+  onSaved?: () => void
 }
 
 type EditForm = {
@@ -56,6 +58,7 @@ export function ParticipantPaymentDialog({
   open,
   onOpenChange,
   fallbackPrice = 0,
+  onSaved,
 }: Props) {
   const { refresh } = useApp()
   const [saving, setSaving] = useState(false)
@@ -155,6 +158,7 @@ export function ParticipantPaymentDialog({
     }
     toast.success("תשלום למשתתף נרשם")
     refresh()
+    onSaved?.()
     onOpenChange(false)
   }
 
@@ -200,6 +204,7 @@ export function ParticipantPaymentDialog({
     toast.success("התשלום עודכן")
     setEditing(false)
     refresh()
+    onSaved?.()
     onOpenChange(false)
   }
 

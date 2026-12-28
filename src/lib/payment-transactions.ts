@@ -109,6 +109,35 @@ export type PaymentTransaction = {
   expectedAmount?: number
   paymentMethod: string
   paymentStatus: PaymentLedgerStatus
+  /** יתרה שנותרה על הדרכה אחרי תשלום חלקי */
+  isBalance?: boolean
+  /** פרטי המכירה — לרישום תשלום על המוצר */
+  sale?: {
+    itemName: string
+    quantity: number
+    unitSellingPrice: number
+    receiptIssued: boolean
+  }
+}
+
+/** הרשומה המקורית שעליה נרשם התשלום; null כשאין מה לגבות */
+export type PaymentTarget = {
+  kind: "participant" | "sale" | "lead"
+  id: string
+}
+
+export function paymentTargetOf(tx: PaymentTransaction): PaymentTarget | null {
+  if (tx.paymentStatus !== "pending" && tx.paymentStatus !== "partial") {
+    return null
+  }
+  const [prefix, id] = tx.id.split(":")
+  if (!id) return null
+  if (prefix === "participant") return { kind: "participant", id }
+  if (prefix === "sale") return { kind: "sale", id }
+  if (prefix === "lead-base" && tx.trainingId) {
+    return { kind: "lead", id: tx.trainingId }
+  }
+  return null
 }
 
 export type PaymentTransactionFilters = {
@@ -377,6 +406,7 @@ export function buildSaleTransaction(input: {
   itemName: string
   quantity: number
   unitSellingPrice: number
+  receiptIssued?: boolean
   paymentStatus: string | null | undefined
   paymentMethod: string | null | undefined
   participantName: string | null | undefined
@@ -405,11 +435,20 @@ export function buildSaleTransaction(input: {
     paymentStatus: normalizePaymentLedgerStatus(
       input.paymentStatus || TRAINING_SALE_PENDING_PAYMENT,
     ),
+    sale: {
+      itemName: input.itemName,
+      quantity: input.quantity,
+      unitSellingPrice: input.unitSellingPrice,
+      receiptIssued: Boolean(input.receiptIssued),
+    },
   }
 }
 
 export function buildTrainingBaseTransaction(input: {
+  /** מזהה השורה — להדרכה עם כמה תשלומים יש שורה לכל תשלום */
   id: string
+  leadId: string
+  isBalance?: boolean
   fullName: string
   amount: number | null | undefined
   paymentStatus: string | null | undefined
@@ -439,10 +478,11 @@ export function buildTrainingBaseTransaction(input: {
     payerName: input.fullName.trim() || "לקוח",
     receivedBy: input.paymentReceivedBy?.trim() || "—",
     trainingName: input.fullName.trim() || "הדרכה",
-    trainingId: input.id,
+    trainingId: input.leadId,
     amount,
     paymentMethod: input.paymentMethod?.trim() || "",
     paymentStatus: isPaid ? "paid" : "pending",
+    ...(input.isBalance ? { isBalance: true } : {}),
   }
 }
 

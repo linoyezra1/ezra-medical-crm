@@ -34,6 +34,7 @@ import { ExamScoreBadge } from "@/components/exam/exam-score-badge"
 import { BulkZoomEmailDialog } from "@/components/leads/bulk-zoom-email-dialog"
 import { CertifyingBodyBadge } from "@/components/leads/certifying-body-badge"
 import { SessionMeetingBadge } from "@/components/leads/session-meeting-badge"
+import { WixTag } from "@/components/leads/wix-tag"
 import { TraineeContactDetailsPanel } from "@/components/clients/trainee-contact-details-panel"
 import {
   CertificateStatusBadge,
@@ -152,14 +153,6 @@ function effectiveCertificateUrl(
   )
 }
 
-function WixTag() {
-  return (
-    <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold leading-none text-indigo-700">
-      Wix
-    </span>
-  )
-}
-
 function LeadTag() {
   return (
     <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">
@@ -256,11 +249,11 @@ function ParticipantPriceLine({
 
 /** תגיות משניות — לא בשורת השם הראשית */
 function ParticipantSecondaryTags({ p }: { p: Participant }) {
-  if (!p.isLead && p.source !== "Wix") return null
+  if (!p.isLead && !p.filledOnSite) return null
   return (
     <span className="mt-0.5 flex flex-wrap items-center gap-1 ps-6 text-[10px] text-muted-foreground md:ps-7">
       {p.isLead ? <LeadTag /> : null}
-      {p.source === "Wix" ? <WixTag /> : null}
+      {p.filledOnSite ? <WixTag /> : null}
     </span>
   )
 }
@@ -295,7 +288,7 @@ function ParticipantMobileMeta({
       <SessionMeetingBadge session={session} />
       {p.isExternal ? <ExternalTag /> : null}
       {p.isLead ? <LeadTag /> : null}
-      {p.source === "Wix" ? <WixTag /> : null}
+      {p.filledOnSite ? <WixTag /> : null}
     </p>
   )
 }

@@ -10,7 +10,6 @@ import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -26,11 +25,11 @@ import {
 import {
   addTrainingSale,
   deleteTrainingSale,
-  recordTrainingSalePayment,
   updateTrainingSale,
 } from "@/lib/actions"
 import { formatCurrency } from "@/lib/helpers"
 import { ReceiptExpensePreview } from "@/components/leads/receipt-expense-preview"
+import { TrainingSalePaymentDialog } from "@/components/leads/training-sale-payment-dialog"
 import {
   PAYMENT_METHODS,
   TRAINING_SALE_PENDING_PAYMENT,
@@ -72,10 +71,6 @@ export function TrainingSalesSection({
   const [deletingSale, setDeletingSale] = useState(false)
 
   const [paySale, setPaySale] = useState<TrainingSale | null>(null)
-  const [payMethod, setPayMethod] = useState("bit")
-  const [payReceipt, setPayReceipt] = useState(false)
-  const [payAmount, setPayAmount] = useState("")
-  const [paySaving, setPaySaving] = useState(false)
 
   const selectItems = useMemo(
     () =>
@@ -149,13 +144,6 @@ export function TrainingSalesSection({
     setModalOpen(true)
   }
 
-  const openPayModal = (sale: TrainingSale) => {
-    setPaySale(sale)
-    setPayMethod(sale.paymentMethod || "bit")
-    setPayReceipt(Boolean(sale.receiptIssued))
-    setPayAmount(String(sale.unitSellingPrice * sale.quantity))
-  }
-
   const saveSale = async () => {
     if (!itemId) {
       toast.error("יש לבחור פריט")
@@ -199,33 +187,6 @@ export function TrainingSalesSection({
     )
     setModalOpen(false)
     resetForm()
-    refresh()
-  }
-
-  const savePayment = async () => {
-    if (!paySale) return
-    if (!payMethod) {
-      toast.error("יש לבחור איך שולם")
-      return
-    }
-    setPaySaving(true)
-    const totalRaw = Number(payAmount)
-    const unitFromTotal =
-      Number.isFinite(totalRaw) && totalRaw >= 0 && paySale.quantity > 0
-        ? totalRaw / paySale.quantity
-        : undefined
-    const res = await recordTrainingSalePayment(paySale.id, lead.id, {
-      paymentMethod: payMethod,
-      receiptIssued: payReceipt,
-      unitSellingPrice: unitFromTotal,
-    })
-    setPaySaving(false)
-    if (!res.ok) {
-      toast.error(res.error)
-      return
-    }
-    toast.success("תשלום על הציוד נרשם")
-    setPaySale(null)
     refresh()
   }
 
@@ -331,7 +292,7 @@ export function TrainingSalesSection({
                         <div className="flex items-center justify-end gap-0.5">
                           <button
                             type="button"
-                            onClick={() => openPayModal(s)}
+                            onClick={() => setPaySale(s)}
                             className={cn(
                               "flex size-8 items-center justify-center rounded-lg",
                               pending
@@ -571,82 +532,11 @@ export function TrainingSalesSection({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={Boolean(paySale)}
-        onOpenChange={(open) => {
-          if (!open) setPaySale(null)
-        }}
-      >
-        <DialogContent className="rounded-2xl sm:max-w-md">
-          <DialogHeader className="text-right">
-            <DialogTitle>רישום תשלום על ציוד</DialogTitle>
-            {paySale ? (
-              <p className="text-xs text-muted-foreground">
-                {paySale.itemName || "פריט"} · כמות {paySale.quantity}
-              </p>
-            ) : null}
-          </DialogHeader>
-          {paySale ? (
-            <div className="space-y-3">
-              <div>
-                <Label className="mb-1.5 block text-sm">סכום שנגבה (₪)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  dir="ltr"
-                  className="h-11"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block text-sm">אופן תשלום</Label>
-                <select
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
-                >
-                  {PAYMENT_METHODS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <Checkbox
-                  checked={payReceipt}
-                  onCheckedChange={(v) => setPayReceipt(Boolean(v))}
-                />
-                הופקה קבלה
-              </label>
-              <ReceiptExpensePreview
-                visible={payReceipt}
-                paymentAmount={payAmount}
-              />
-              <DialogFooter className="flex-row gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="flex-1"
-                  onClick={() => setPaySale(null)}
-                >
-                  ביטול
-                </Button>
-                <Button
-                  type="button"
-                  className="flex-1"
-                  disabled={paySaving}
-                  onClick={() => void savePayment()}
-                >
-                  {paySaving ? "שומר…" : "שמירת תשלום"}
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <TrainingSalePaymentDialog
+        leadId={lead.id}
+        sale={paySale}
+        onClose={() => setPaySale(null)}
+      />
 
       <ConfirmDeleteDialog
         open={Boolean(deleteSaleId)}
