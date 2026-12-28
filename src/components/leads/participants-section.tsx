@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState, Fragment } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react"
 import { usePullCertificateStatusesOnLoad } from "@/hooks/use-pull-certificate-statuses"
 import {
   ArrowRightLeft,
@@ -494,9 +494,10 @@ const AIR_TRANSFER_VALUE = "__air__"
 
 export function ParticipantsSection({
   lead,
+  active = true,
 }: {
   lead: Lead
-  /** @deprecated רענון אוטומטי בוטל — רק כפתור רענון ידני */
+  /** true כשלשונית המשתתפים פתוחה — רענון Wix חד־פעמי בכל כניסה ללשונית */
   active?: boolean
 }) {
   const { setLeadParticipants, refresh, settings, leads, trainees, updateTraineeLocal } =
@@ -505,6 +506,9 @@ export function ParticipantsSection({
   /** מחיר היעד למשתתף כשאין מחיר אישי (תמחור לפי משתתף) */
   const fallbackPrice = leadFallbackParticipantPrice(lead)
   const [polling, setPolling] = useState(false)
+  const pollingRef = useRef(false)
+  const autoSyncedVisitRef = useRef(false)
+  const autoSyncLeadIdRef = useRef(lead.id)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [lmsBusy, setLmsBusy] = useState<string | null>(null)
   const [query, setQuery] = useState("")
@@ -747,41 +751,60 @@ export function ParticipantsSection({
   /** כל המסומנים — גם מי שמוסתר כרגע ע״י החיפוש */
   const selectedParticipants = participants.filter((p) => selectedIds.has(p.id))
 
-  const refreshParticipants = useCallback(async () => {
-    setPolling(true)
-    try {
-      const res = await refreshWixParticipantsAction(lead.id)
-      const rows = await fetchLeadParticipants(lead.id)
-      setLeadParticipants(lead.id, rows)
-      const certPull = await pullCertificateStatusesAction()
-      if (certPull.ok) refresh()
+  const refreshParticipants = useCallback(
+    async (options?: { announceEmpty?: boolean }) => {
+      if (pollingRef.current) return
+      pollingRef.current = true
+      setPolling(true)
+      try {
+        const res = await refreshWixParticipantsAction(lead.id)
+        const rows = await fetchLeadParticipants(lead.id)
+        setLeadParticipants(lead.id, rows)
+        const certPull = await pullCertificateStatusesAction()
+        if (certPull.ok) refresh()
 
-      if (!res.ok) {
-        toast.error(res.error || "שגיאה בסנכרון נתוני Wix")
-        return
+        if (!res.ok) {
+          toast.error(res.error || "שגיאה בסנכרון נתוני Wix")
+          return
+        }
+        const { added, updated, skipped, matchedByIdNumber, warnings } = res.data
+        for (const warning of warnings.slice(0, 3)) {
+          toast.warning(warning)
+        }
+        if (added || updated) {
+          toast.success(
+            `סונכרן מ-Wix: ${added} נוספו · ${updated} עודכנו${
+              matchedByIdNumber ? ` · ${matchedByIdNumber} שויכו לפי ת״ז` : ""
+            }${skipped ? ` · ${skipped} דולגו` : ""}`,
+          )
+        } else if (!warnings.length && options?.announceEmpty !== false) {
+          toast.info("אין משתתפים חדשים לסנכרון מ-Wix")
+        }
+      } catch (err) {
+        console.error("[refreshParticipants]", err)
+        toast.error("שגיאת תקשורת בעת סנכרון מ-Wix")
+      } finally {
+        pollingRef.current = false
+        setPolling(false)
       }
-      const { added, updated, skipped, matchedByIdNumber, warnings } = res.data
-      for (const warning of warnings.slice(0, 3)) {
-        toast.warning(warning)
-      }
-      if (added || updated) {
-        toast.success(
-          `סונכרן מ-Wix: ${added} נוספו · ${updated} עודכנו${
-            matchedByIdNumber ? ` · ${matchedByIdNumber} שויכו לפי ת״ז` : ""
-          }${skipped ? ` · ${skipped} דולגו` : ""}`,
-        )
-      } else if (!warnings.length) {
-        toast.info("אין משתתפים חדשים לסנכרון מ-Wix")
-      }
-    } catch (err) {
-      console.error("[refreshParticipants]", err)
-      toast.error("שגיאת תקשורת בעת סנכרון מ-Wix")
-    } finally {
-      setPolling(false)
+    },
+    [lead.id, refresh, setLeadParticipants],
+  )
+
+  // כניסה ללשונית המשתתפים (או חזרה אליה) מרעננת פעם אחת מ-Wix
+  useEffect(() => {
+    if (autoSyncLeadIdRef.current !== lead.id) {
+      autoSyncLeadIdRef.current = lead.id
+      autoSyncedVisitRef.current = false
     }
-  }, [lead.id, refresh, setLeadParticipants])
-
-  // רענון רק בלחיצה על כפתור החצים — ללא רענון אוטומטי בכניסה לטאב
+    if (!active) {
+      autoSyncedVisitRef.current = false
+      return
+    }
+    if (autoSyncedVisitRef.current) return
+    autoSyncedVisitRef.current = true
+    void refreshParticipants({ announceEmpty: false })
+  }, [active, lead.id, refreshParticipants])
 
   const toggleSelected = (id: string, next: boolean) => {
     setSelectedIds((prev) => {
@@ -1382,26 +1405,26 @@ export function ParticipantsSection({
                         aria-label="בחר הכל"
                       />
                     </th>
-                    <th className="w-[14%] px-3 py-2 font-semibold">שם מודרך</th>
-                    <th className="w-[11%] px-3 py-2 font-semibold">
+                    <th className="w-[40%] px-3 py-2 font-semibold">שם מודרך</th>
+                    <th className="w-[9%] px-3 py-2 font-semibold">
                       תעודות דרך מי
                     </th>
-                    <th className="w-[10%] px-3 py-2 font-semibold">
+                    <th className="w-[8%] px-3 py-2 font-semibold">
                       הדרכה שיוך
                     </th>
-                    <th className="w-[10%] px-3 py-2 font-semibold">סוג קורס</th>
-                    <th className="w-[9%] px-3 py-2 font-semibold">קטגוריה</th>
-                    <th className="w-[8%] px-3 py-2 font-semibold">
+                    <th className="w-[8%] px-3 py-2 font-semibold">סוג קורס</th>
+                    <th className="w-[7%] px-3 py-2 font-semibold">קטגוריה</th>
+                    <th className="w-[6%] px-3 py-2 font-semibold">
                       תעודה דיגיטלית
                     </th>
-                    <th className="w-[8%] px-3 py-2 font-semibold">
+                    <th className="w-[6%] px-3 py-2 font-semibold">
                       תעודה פיזית
                     </th>
-                    <th className="w-[8%] px-2 py-2 font-semibold">הערות</th>
-                    <th className="w-[10%] px-2 py-2 font-semibold">
+                    <th className="w-[5%] px-2 py-2 font-semibold">הערות</th>
+                    <th className="w-[6%] px-2 py-2 font-semibold">
                       משוב על המדריך
                     </th>
-                    <th className="w-[8%] px-3 py-2 font-semibold">פעולות</th>
+                    <th className="w-[5%] px-3 py-2 font-semibold">פעולות</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1460,19 +1483,22 @@ export function ParticipantsSection({
                               }
                               aria-expanded={open}
                             >
-                              <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="flex min-w-0 items-start gap-1.5">
                                 {open ? (
-                                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                                  <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                 ) : (
-                                  <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+                                  <ChevronLeft className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                 )}
                                 {p.attended ? (
                                   <span
-                                    className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                                    className="mt-1.5 size-1.5 shrink-0 rounded-full bg-emerald-500"
                                     title="נוכח"
                                   />
                                 ) : null}
-                                <span className="min-w-0 flex-1 truncate font-semibold">
+                                <span
+                                  className="min-w-0 flex-1 break-words font-semibold"
+                                  title={p.name}
+                                >
                                   {p.name}
                                 </span>
                                 <SessionMeetingBadge
