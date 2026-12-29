@@ -376,6 +376,7 @@ async function syncUnpaidPaymentTask(lead: {
   paymentStatus: string | null;
   scheduledStart: Date | null;
   agreedPrice?: number | null;
+  paidAmount?: number | null;
 }) {
   const title = unpaidPaymentTaskTitle(lead.fullName);
   const participants = await prisma.participant.findMany({
@@ -386,6 +387,7 @@ async function syncUnpaidPaymentTask(lead: {
       isExternal: true,
       isLead: true,
       agreedPrice: true,
+      paidAmount: true,
       paymentStatus: true,
     },
   });
@@ -402,6 +404,7 @@ async function syncUnpaidPaymentTask(lead: {
   });
   const settled = isTrainingFullySettled({
     totalPrice: Number(lead.agreedPrice) || 0,
+    paidAmount: lead.paidAmount != null ? Number(lead.paidAmount) : undefined,
     paymentStatus: lead.paymentStatus || undefined,
     participants: participants.map((p) => ({
       id: p.id,
@@ -410,6 +413,7 @@ async function syncUnpaidPaymentTask(lead: {
       isExternal: Boolean(p.isExternal),
       isLead: Boolean(p.isLead),
       agreedPrice: p.agreedPrice != null ? Number(p.agreedPrice) : undefined,
+      paidAmount: p.paidAmount != null ? Number(p.paidAmount) : undefined,
       paymentStatus: p.paymentStatus || undefined,
     })),
     trainingSales: trainingSales.map((s) => ({
@@ -751,6 +755,7 @@ export async function updateLead(
         isExternal: true,
         isLead: true,
         agreedPrice: true,
+        paidAmount: true,
         paymentStatus: true,
       },
     });
@@ -771,6 +776,8 @@ export async function updateLead(
         : Number(existing.agreedPrice) || 0;
     const settled = isTrainingFullySettled({
       totalPrice: Number.isFinite(agreed) ? agreed : 0,
+      paidAmount:
+        existing.paidAmount != null ? Number(existing.paidAmount) : undefined,
       paymentStatus:
         String(merged.paymentStatus ?? existing.paymentStatus ?? "") ||
         undefined,
@@ -781,6 +788,7 @@ export async function updateLead(
         isExternal: Boolean(p.isExternal),
         isLead: Boolean(p.isLead),
         agreedPrice: p.agreedPrice != null ? Number(p.agreedPrice) : undefined,
+        paidAmount: p.paidAmount != null ? Number(p.paidAmount) : undefined,
         paymentStatus: p.paymentStatus || undefined,
       })),
       trainingSales: trainingSales.map((s) => ({
@@ -1019,6 +1027,11 @@ export async function updateLead(
     },
   });
 
+  // שינוי מחיר ההדרכה אחרי תשלום חלקי/מלא מעדכן את מצב הגבייה לפי הסכום שכבר נרשם
+  if (Number(agreedPrice) !== Number(existing.agreedPrice)) {
+    await syncLeadPaymentStatusAfterPriceChange(leadId);
+  }
+
   if (
     raw.deliveryMethod !== undefined &&
     String(merged.deliveryMethod ?? "") !==
@@ -1083,6 +1096,7 @@ export async function updateLead(
       courseStatus: true,
       paymentStatus: true,
       agreedPrice: true,
+      paidAmount: true,
       kindergartenManagerName: true,
       kindergartenManagerPhone: true,
       institutionSymbol: true,
@@ -1149,13 +1163,7 @@ export async function updateLead(
     });
   }
 
-  revalidatePath("/");
-  revalidatePath("/leads");
-  revalidatePath(`/leads/${leadId}`);
-  revalidatePath(`/p/${leadId}`);
-  revalidatePath("/dashboard");
-  revalidatePath("/certificates");
-  revalidatePath("/clients");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך מעדכן state או קורא ל-refresh
   return { ok: true, data: { id: leadId } };
 }
 
@@ -1212,6 +1220,7 @@ export async function duplicateLead(
       courseStatus: true,
       paymentStatus: true,
       agreedPrice: true,
+      paidAmount: true,
       kindergartenManagerName: true,
       kindergartenManagerPhone: true,
       institutionSymbol: true,
@@ -1301,6 +1310,7 @@ export async function rollbackLeadStatus(
       courseStatus: true,
       paymentStatus: true,
       agreedPrice: true,
+      paidAmount: true,
       kindergartenManagerName: true,
       kindergartenManagerPhone: true,
       institutionSymbol: true,
@@ -1356,6 +1366,36 @@ function mapLeadPaymentRow(row: {
     paymentReceivedBy: row.paymentReceivedBy?.trim() || "",
     paymentReceiptIssued: Boolean(row.paymentReceiptIssued),
   }
+}
+
+/** אחרי שינוי מחיר ההדרכה — מעדכן סטטוס תשלום לפי הסכום שכבר נגבה */
+async function syncLeadPaymentStatusAfterPriceChange(leadId: string) {
+  const paymentCount = await prisma.leadPayment.count({ where: { leadId } })
+  if (paymentCount > 0) {
+    await refreshLeadPaymentHeader(leadId)
+    return
+  }
+
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { agreedPrice: true, paidAmount: true, paymentStatus: true },
+  })
+  if (!lead) return
+
+  const paid = positiveAmount(lead.paidAmount)
+  if (paid <= 0) return
+
+  const expected = positiveAmount(lead.agreedPrice)
+  const nextStatus =
+    expected <= 0 || paid >= expected
+      ? PAID_PAYMENT_STATUS
+      : PARTIAL_PAYMENT_STATUS
+  if (nextStatus === lead.paymentStatus) return
+
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: { paymentStatus: nextStatus },
+  })
 }
 
 /** מסנכרן את שדות התשלום על ההדרכה לפי שורות התשלום */
@@ -1449,17 +1489,14 @@ export async function recordLeadPayment(
       paymentStatus: true,
       scheduledStart: true,
       agreedPrice: true,
+      paidAmount: true,
     },
   });
   if (after) await syncUnpaidPaymentTask(after);
 
   await tryAutoCompleteTrainingIfReady(leadId);
 
-  revalidatePath(`/leads/${leadId}`);
-  revalidatePath("/leads");
-  revalidatePath("/dashboard");
-  revalidatePath("/calendar");
-  revalidatePath("/payment-history");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: leadId } };
 }
 
@@ -1557,11 +1594,7 @@ export async function updateLeadPaymentAction(
   await refreshLeadPaymentHeader(leadId)
   await syncReceiptExpenseForLead(leadId, { paymentDate: date })
 
-  revalidatePath(`/leads/${leadId}`)
-  revalidatePath("/leads")
-  revalidatePath("/dashboard")
-  revalidatePath("/calendar")
-  revalidatePath("/payment-history")
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: paymentId } }
 }
 
@@ -1583,11 +1616,7 @@ export async function deleteLeadPaymentAction(
   await refreshLeadPaymentHeader(leadId)
   await syncReceiptExpenseForLead(leadId)
 
-  revalidatePath(`/leads/${leadId}`)
-  revalidatePath("/leads")
-  revalidatePath("/dashboard")
-  revalidatePath("/calendar")
-  revalidatePath("/payment-history")
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: paymentId } }
 }
 
@@ -1910,15 +1939,12 @@ export async function recordParticipantPayment(
       paymentStatus: true,
       scheduledStart: true,
       agreedPrice: true,
+      paidAmount: true,
     },
   })
   if (after) await syncUnpaidPaymentTask(after)
 
-  revalidatePath(`/leads/${leadId}`)
-  revalidatePath("/")
-  revalidatePath("/calendar")
-  revalidatePath("/dashboard")
-  revalidatePath("/payment-history")
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: participantId } }
 }
 
@@ -2024,15 +2050,12 @@ export async function updateParticipantRecordedPayment(
       paymentStatus: true,
       scheduledStart: true,
       agreedPrice: true,
+      paidAmount: true,
     },
   })
   if (after) await syncUnpaidPaymentTask(after)
 
-  revalidatePath(`/leads/${leadId}`)
-  revalidatePath("/")
-  revalidatePath("/calendar")
-  revalidatePath("/dashboard")
-  revalidatePath("/payment-history")
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
   return { ok: true, data: { id: participantId } }
 }
 
@@ -2767,9 +2790,7 @@ export async function pullCertificateStatusesAction(): Promise<
 > {
   const res = await syncCertificateFlagsFromSheets();
   if (!res.ok) return { ok: false, error: res.error };
-  revalidatePath("/clients");
-  revalidatePath("/leads");
-  revalidatePath("/certificates");
+  // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh רק אם היו עדכונים
   return {
     ok: true,
     data: { updated: res.updated, autoCompleted: res.autoCompleted },
@@ -3313,10 +3334,7 @@ export async function triggerRemoteCertificates(input: {
       ...ids,
     ]);
 
-    revalidatePath("/certificates");
-    revalidatePath("/leads");
-    revalidatePath("/clients");
-
+    // בלי revalidatePath: הוא מעכב את התשובה עד טעינה מלאה של המערכת. המסך קורא ל-refresh ברקע
     certLog("flow:done", "הנפקה הושלמה", {
       generated: local.generated,
       emailedHint: processedCount ?? local.items.length,

@@ -19,7 +19,6 @@ export function usePullCertificateStatusesOnLoad(onPulled?: () => void) {
     const run = async () => {
       const now = Date.now()
       if (!inFlight && now - lastPulledAt < DEDUPE_MS) {
-        onPulledRef.current?.()
         return
       }
       if (!inFlight) {
@@ -30,7 +29,7 @@ export function usePullCertificateStatusesOnLoad(onPulled?: () => void) {
       }
       const res = await inFlight
       if (cancelled) return
-      if (res.ok) onPulledRef.current?.()
+      if (res.ok && res.data.updated > 0) onPulledRef.current?.()
     }
 
     void run()

@@ -2619,6 +2619,7 @@ export async function tryAutoCompleteTrainingIfReady(
 
   const settled = isTrainingFullySettled({
     totalPrice: Number(lead.agreedPrice) || 0,
+    paidAmount: lead.paidAmount != null ? Number(lead.paidAmount) : undefined,
     paymentStatus: lead.paymentStatus || undefined,
     participants: lead.participants.map((p) => ({
       id: p.id,
@@ -2627,6 +2628,7 @@ export async function tryAutoCompleteTrainingIfReady(
       isExternal: Boolean(p.isExternal),
       isLead: Boolean(p.isLead),
       agreedPrice: p.agreedPrice != null ? Number(p.agreedPrice) : undefined,
+      paidAmount: p.paidAmount != null ? Number(p.paidAmount) : undefined,
       paymentStatus: p.paymentStatus || undefined,
     })),
     trainingSales: lead.trainingSales.map((s) => ({

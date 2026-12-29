@@ -30,7 +30,7 @@ type Props = {
 }
 
 export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
-  const { updateTraineeLocal, refresh } = useApp()
+  const { updateTraineeLocal } = useApp()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     fullName: "",
@@ -83,7 +83,6 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
       certificateUrl: form.certificateUrl.trim() || undefined,
     })
     toast.success("פרטי המודרך עודכנו")
-    refresh()
     onOpenChange(false)
   }
 

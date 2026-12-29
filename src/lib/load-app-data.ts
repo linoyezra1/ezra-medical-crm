@@ -37,6 +37,74 @@ export type AppData = {
   settings: BusinessSettings;
 };
 
+const leadParticipantSelect = {
+  id: true,
+  traineeId: true,
+  fullName: true,
+  idNumber: true,
+  organizerName: true,
+  courseDate: true,
+  email: true,
+  phone: true,
+  satisfaction: true,
+  feedback: true,
+  kitInterest: true,
+  shippingCity: true,
+  shippingStreet: true,
+  shippingHouseNo: true,
+  shippingZip: true,
+  attended: true,
+  hasLmsAccess: true,
+  certificateUrl: true,
+  isExternal: true,
+  isLead: true,
+  courseType: true,
+  courseCategory: true,
+  agreedPrice: true,
+  paidAmount: true,
+  paymentStatus: true,
+  paymentDate: true,
+  paymentMethod: true,
+  paymentReceivedBy: true,
+  paymentReceiptIssued: true,
+  source: true,
+  addedBy: true,
+  notes: true,
+  certifyingBody: true,
+  examScore: true,
+  examPassed: true,
+  examCompletedAt: true,
+  examDraftAnswers: true,
+  digitalCertStatus: true,
+  physicalCertStatus: true,
+} as const;
+
+const traineeParticipantSelect = {
+  id: true,
+  leadId: true,
+  fullName: true,
+  organizerName: true,
+  courseDate: true,
+  certificateUrl: true,
+  isExternal: true,
+  courseType: true,
+  courseCategory: true,
+  source: true,
+  addedBy: true,
+  digitalCertStatus: true,
+  physicalCertStatus: true,
+  lead: {
+    select: {
+      id: true,
+      fullName: true,
+      courseType: true,
+      courseTypeOther: true,
+      courseCategory: true,
+      courseCategoryOther: true,
+    },
+  },
+} as const;
+
 export function emptyAppData(): AppData {
   return {
     leads: [],
@@ -50,17 +118,30 @@ export function emptyAppData(): AppData {
   };
 }
 
-export async function loadAppData(): Promise<AppData> {
-  // During Railway image build, private DB host is unreachable — never fail the build.
-  try {
-    // Migrate legacy DB status `completed` → certificates_pending (one-shot)
+async function runPendingDataMigrations() {
+  const [legacyCompleted, needsSessionBackfill, orphanExternals] =
+    await Promise.all([
+      prisma.lead.count({ where: { courseStatus: "completed" } }),
+      prisma.lead.count({
+        where: {
+          sessionsJson: { not: null },
+          trainingSessions: { none: {} },
+        },
+      }),
+      prisma.participant.count({
+        where: { isExternal: true, traineeId: null },
+      }),
+    ]);
+
+  if (legacyCompleted > 0) {
     await prisma.lead.updateMany({
       where: { courseStatus: "completed" },
       data: { courseStatus: "certificates_pending" },
     });
+  }
 
-    // Backfill TrainingSession rows from sessionsJson when missing
-    const needsSessionBackfill = await prisma.lead.findMany({
+  if (needsSessionBackfill > 0) {
+    const leads = await prisma.lead.findMany({
       where: {
         sessionsJson: { not: null },
         trainingSessions: { none: {} },
@@ -75,7 +156,7 @@ export async function loadAppData(): Promise<AppData> {
       },
       take: 200,
     });
-    for (const lead of needsSessionBackfill) {
+    for (const lead of leads) {
       const slots = parseSessionsJson(lead.sessionsJson);
       if (!slots.length) continue;
       await prisma.trainingSession.createMany({
@@ -93,8 +174,17 @@ export async function loadAppData(): Promise<AppData> {
         })),
       });
     }
+  }
 
+  if (orphanExternals > 0) {
     await ensureExternalParticipantsInDirectory();
+  }
+}
+
+export async function loadAppData(): Promise<AppData> {
+  // During Railway image build, private DB host is unreachable — never fail the build.
+  try {
+    await runPendingDataMigrations();
 
     const [
       leadsDb,
@@ -109,7 +199,7 @@ export async function loadAppData(): Promise<AppData> {
     ] = await Promise.all([
       prisma.lead.findMany({
         include: {
-          participants: true,
+          participants: { select: leadParticipantSelect },
           trainingSessions: { orderBy: { sortOrder: "asc" } },
           expenses: true,
           tripEscortStaff: { orderBy: { createdAt: "asc" } },
@@ -121,7 +211,6 @@ export async function loadAppData(): Promise<AppData> {
             },
           },
           instructorRef: true,
-          activityLogs: { orderBy: { createdAt: "desc" }, take: 50 },
         },
         orderBy: { updatedAt: "desc" },
       }),
@@ -139,18 +228,7 @@ export async function loadAppData(): Promise<AppData> {
           participants: {
             where: { attended: true },
             orderBy: { createdAt: "asc" },
-            include: {
-              lead: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  courseType: true,
-                  courseTypeOther: true,
-                  courseCategory: true,
-                  courseCategoryOther: true,
-                },
-              },
-            },
+            select: traineeParticipantSelect,
           },
         },
         orderBy: { updatedAt: "desc" },
@@ -165,7 +243,9 @@ export async function loadAppData(): Promise<AppData> {
       loadSitePhoneKeys(),
     ]);
 
-    const leads = leadsDb.filter((l) => l.activityType !== "equipment").map(mapLead);
+    const leads = leadsDb
+      .filter((l) => l.activityType !== "equipment")
+      .map((l) => mapLead(l as unknown as Parameters<typeof mapLead>[0]));
     /** מודרכים שמילאו את טופס Wix באחת ההדרכות, גם אם עוד לא סומנה נוכחות */
     const wixTraineeIds = new Set<string>();
     for (const lead of leads) {
@@ -177,12 +257,14 @@ export async function loadAppData(): Promise<AppData> {
 
     const equipment = leadsDb
       .filter((l) => l.activityType === "equipment" || l.activityType === "combined")
-      .map(mapEquipmentDeal);
+      .map((l) =>
+        mapEquipmentDeal(l as unknown as Parameters<typeof mapEquipmentDeal>[0]),
+      );
 
     const clients = accounts.map(mapClient);
     const tasks = tasksDb.map(mapTask);
     const trainees = traineesDb.map((t) => ({
-      ...mapTrainee(t),
+      ...mapTrainee(t as unknown as Parameters<typeof mapTrainee>[0]),
       filledOnSite: wixTraineeIds.has(t.id) || sitePhones.has(phoneKey(t.phone)),
     }));
     const inventory = inventoryDb.map(mapInventoryItem);

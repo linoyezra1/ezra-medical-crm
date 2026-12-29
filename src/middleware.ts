@@ -4,6 +4,14 @@ import { INSTRUCTOR_SESSION_COOKIE } from "@/lib/instructor-session-cookie"
 
 const PUBLIC_PATHS = new Set(["/instructor/login"])
 
+function nextWithPathname(request: NextRequest) {
+  const requestHeaders = new Headers(request.headers)
+  requestHeaders.set("x-pathname", request.nextUrl.pathname)
+  return NextResponse.next({
+    request: { headers: requestHeaders },
+  })
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -20,7 +28,7 @@ export function middleware(request: NextRequest) {
   }
 
   if (PUBLIC_PATHS.has(pathname)) {
-    return NextResponse.next()
+    return nextWithPathname(request)
   }
 
   if (pathname === "/instructor/dashboard") {
@@ -32,7 +40,7 @@ export function middleware(request: NextRequest) {
       login.searchParams.set("next", pathname)
       return NextResponse.redirect(login)
     }
-    return NextResponse.next()
+    return nextWithPathname(request)
   }
 
   // Legacy token URLs → login
@@ -41,12 +49,14 @@ export function middleware(request: NextRequest) {
   }
 
   if (pathname.startsWith("/instructor/")) {
-    return NextResponse.next()
+    return nextWithPathname(request)
   }
 
-  return NextResponse.next()
+  return nextWithPathname(request)
 }
 
 export const config = {
-  matcher: ["/instructor/:path*"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)",
+  ],
 }

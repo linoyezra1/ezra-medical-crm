@@ -761,7 +761,10 @@ export function ParticipantsSection({
         const rows = await fetchLeadParticipants(lead.id)
         setLeadParticipants(lead.id, rows)
         const certPull = await pullCertificateStatusesAction()
-        if (certPull.ok) refresh()
+        if (certPull.ok && certPull.data.updated > 0) {
+          const refreshedRows = await fetchLeadParticipants(lead.id)
+          setLeadParticipants(lead.id, refreshedRows)
+        }
 
         if (!res.ok) {
           toast.error(res.error || "שגיאה בסנכרון נתוני Wix")
@@ -1102,9 +1105,21 @@ export function ParticipantsSection({
             : p,
         ),
       )
+      if (editP.traineeId) {
+        updateTraineeLocal(editP.traineeId, {
+          fullName: editForm.fullName.trim(),
+          idNumber: editForm.idNumber.trim(),
+          phone: editForm.phone.trim() || undefined,
+          email: editForm.email.trim() || undefined,
+          notes: editForm.notes.trim() || undefined,
+          certifyingBody: editForm.certifyingBody.trim() || undefined,
+        })
+      }
       setEditP(null)
       toast.success("פרטי המודרך עודכנו בהצלחה")
-      void refresh()
+      if (editForm.idNumber.trim() !== (editP.idNumber || "").trim()) {
+        void refresh()
+      }
     } finally {
       setEditSaving(false)
     }

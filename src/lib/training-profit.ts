@@ -332,7 +332,7 @@ export function computeTrainingPaymentSummary(
 /** האם יתרת ההדרכה מכוסה (בסיס + חיצוניים + מכירות) — כולל קיזוז מתשלומי פנימיים */
 export function isTrainingFullySettled(
   lead: Pick<Lead, "totalPrice" | "paymentStatus" | "participants"> &
-    Partial<Pick<Lead, "trainingSales">>,
+    Partial<Pick<Lead, "trainingSales" | "paidAmount">>,
 ): boolean {
   return computeTrainingPaymentSummary(lead as Lead).isFullySettled
 }

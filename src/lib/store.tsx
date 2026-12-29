@@ -149,6 +149,30 @@ export function AppProvider({
     setTrainees((prev) =>
       prev.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
     );
+    setLeads((prev) =>
+      prev.map((lead) => {
+        let changed = false;
+        const participants = lead.participants.map((p) => {
+          if (p.traineeId !== id) return p;
+          changed = true;
+          return {
+            ...p,
+            ...(patch.fullName !== undefined ? { name: patch.fullName } : {}),
+            ...(patch.idNumber !== undefined ? { idNumber: patch.idNumber } : {}),
+            ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+            ...(patch.email !== undefined ? { email: patch.email } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+            ...(patch.certifyingBody !== undefined
+              ? { certifyingBody: patch.certifyingBody }
+              : {}),
+            ...(patch.certificateUrl !== undefined
+              ? { certificateUrl: patch.certificateUrl }
+              : {}),
+          };
+        });
+        return changed ? { ...lead, participants } : lead;
+      }),
+    );
   }, []);
 
   const removeTraineeLocal = useCallback((id: string, idNumber?: string) => {
