@@ -920,6 +920,12 @@ export function LeadForm({ existing }: Props) {
                 placeholder="הערות פנימיות לליד"
               />
             </Field>
+
+            <LeadSourceField
+              value={form.leadSource || ""}
+              onChange={(v) => set("leadSource", v)}
+              options={leadSourceOptions}
+            />
           </section>
 
           {!form.isPrivateCourse ? (
@@ -1090,12 +1096,6 @@ export function LeadForm({ existing }: Props) {
                 />
               </Field>
             )}
-
-            <LeadSourceField
-              value={form.leadSource || ""}
-              onChange={(v) => set("leadSource", v)}
-              options={leadSourceOptions}
-            />
 
             {tripEscort ? (
               <div className="space-y-3">
