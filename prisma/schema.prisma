@@ -53,6 +53,8 @@ model Lead {
   email      String?
   city       String?
   leadSource String?  // website, friends, facebook, returning, other
+  /** מקור הגעת הליד / ההדרכה (שיווק) — נפרד מ-leadSource שהוא סימון לקוח חוזר */
+  acquisitionSource String?
   urgency    String   @default("normal") // normal | urgent
 
   // Pipelines
@@ -295,6 +297,8 @@ model Participant {
   courseType      String?
   /** קטגוריה אישית לתעודה (חיצוני) */
   courseCategory  String?
+  /** מקור ליד אישי — נשמר רק למשתתף חיצוני; אחרת יורשים מההדרכה */
+  leadSource      String?
   /** מחיר לתשלום אישי — סכום היעד, לא מושפע מתשלומים חלקיים */
   agreedPrice     Float?
   /** סכום ששולם בפועל במצטבר (₪) — null = טרם נרשם תשלום עם סכום */
@@ -352,6 +356,8 @@ model Trainee {
   notes                  String?
   /** תעודות דרך מי — ברירת מחדל / ערך אחרון למודרך */
   certifyingBody         String?
+  /** מקור ליד אישי למודרך חיצוני; ריק = ירושה מההדרכה */
+  leadSource             String?
   /** ציון מבחן דיגיטלי (0–100) */
   examScore              Int?
   examPassed             Boolean       @default(false)

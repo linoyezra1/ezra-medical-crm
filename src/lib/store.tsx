@@ -168,6 +168,9 @@ export function AppProvider({
             ...(patch.certificateUrl !== undefined
               ? { certificateUrl: patch.certificateUrl }
               : {}),
+            ...(patch.leadSource !== undefined && p.isExternal
+              ? { leadSource: patch.leadSource }
+              : {}),
           };
         });
         return changed ? { ...lead, participants } : lead;

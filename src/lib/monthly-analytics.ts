@@ -37,11 +37,15 @@ export type MonthChange = {
 }
 
 /** הדרכות שנסגרו ומעלה — לידים פתוחים ומבוטלים לא נספרים */
-const COUNTED_STATUSES = new Set<LeadStatus>([
+export const COUNTED_STATUSES = new Set<LeadStatus>([
   "closed",
   "pending_certificates",
   "completed",
 ])
+
+export function isCountedTraining(lead: Pick<Lead, "status">): boolean {
+  return COUNTED_STATUSES.has(lead.status)
+}
 
 export function monthChange(current: number, previous: number): MonthChange {
   const diff = current - previous

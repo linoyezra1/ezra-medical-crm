@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { LeadSourceField } from "@/components/leads/lead-source-field"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -20,6 +21,12 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { updateTrainee } from "@/lib/actions"
+import {
+  collectLeadSourceOptions,
+  displayLeadSource,
+  normalizeLeadSource,
+  UNSET_LEAD_SOURCE,
+} from "@/lib/lead-source"
 import { useApp } from "@/lib/store"
 import { CERTIFYING_BODY_OPTIONS, type Trainee } from "@/lib/types"
 
@@ -30,7 +37,7 @@ type Props = {
 }
 
 export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
-  const { updateTraineeLocal } = useApp()
+  const { updateTraineeLocal, leads, trainees } = useApp()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     fullName: "",
@@ -40,7 +47,27 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
     notes: "",
     certifyingBody: "",
     certificateUrl: "",
+    leadSource: "",
   })
+
+  const leadSourceOptions = useMemo(
+    () => collectLeadSourceOptions(leads, trainees),
+    [leads, trainees],
+  )
+
+  const inheritedLeadSource = useMemo(() => {
+    if (!trainee) return ""
+    const values = new Set<string>()
+    for (const lead of leads) {
+      const linked = lead.participants.some((p) => p.traineeId === trainee.id)
+      if (!linked) continue
+      const value = normalizeLeadSource(lead.leadSource)
+      if (value) values.add(value)
+    }
+    if (values.size === 1) return [...values][0]!
+    if (values.size > 1) return [...values].join(" · ")
+    return ""
+  }, [leads, trainee])
 
   useEffect(() => {
     if (!trainee || !open) return
@@ -52,6 +79,7 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
       notes: trainee.notes || "",
       certifyingBody: trainee.certifyingBody || "",
       certificateUrl: trainee.certificateUrl || "",
+      leadSource: trainee.leadSource || "",
     })
   }, [trainee, open])
 
@@ -59,6 +87,9 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
     e.preventDefault()
     if (!trainee) return
     setSaving(true)
+    const leadSource = trainee.isExternal
+      ? normalizeLeadSource(form.leadSource) || null
+      : undefined
     const res = await updateTrainee(trainee.id, {
       fullName: form.fullName,
       idNumber: form.idNumber,
@@ -67,6 +98,7 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
       notes: form.notes,
       certifyingBody: form.certifyingBody.trim() || null,
       certificateUrl: form.certificateUrl.trim() || null,
+      ...(leadSource !== undefined ? { leadSource } : {}),
     })
     setSaving(false)
     if (!res.ok) {
@@ -81,6 +113,9 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
       notes: form.notes.trim() || undefined,
       certifyingBody: form.certifyingBody.trim() || undefined,
       certificateUrl: form.certificateUrl.trim() || undefined,
+      ...(leadSource !== undefined
+        ? { leadSource: leadSource || undefined }
+        : {}),
     })
     toast.success("פרטי המודרך עודכנו")
     onOpenChange(false)
@@ -158,6 +193,31 @@ export function TraineeEditDialog({ trainee, open, onOpenChange }: Props) {
               </SelectContent>
             </Select>
           </Field>
+          <LeadSourceField
+            value={
+              trainee?.isExternal
+                ? form.leadSource
+                : inheritedLeadSource
+            }
+            onChange={(v) => setForm((f) => ({ ...f, leadSource: v }))}
+            options={leadSourceOptions}
+            disabled={saving}
+            readOnly={!trainee?.isExternal}
+            hint={
+              trainee?.isExternal
+                ? "ריק = יורש את מקור הליד של ההדרכה"
+                : "יורש את מקור הליד של ההדרכה"
+            }
+            placeholder={
+              trainee?.isExternal
+                ? inheritedLeadSource
+                  ? `ברירת מחדל: ${inheritedLeadSource}`
+                  : "בחרו או הקלידו מקור"
+                : displayLeadSource(inheritedLeadSource) === UNSET_LEAD_SOURCE
+                  ? UNSET_LEAD_SOURCE
+                  : inheritedLeadSource
+            }
+          />
           <Field label="קישור תעודה (דרייב / PDF)">
             <Input
               value={form.certificateUrl}

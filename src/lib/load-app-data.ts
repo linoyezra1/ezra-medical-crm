@@ -60,6 +60,7 @@ const leadParticipantSelect = {
   isLead: true,
   courseType: true,
   courseCategory: true,
+  leadSource: true,
   agreedPrice: true,
   paidAmount: true,
   paymentStatus: true,
@@ -89,6 +90,7 @@ const traineeParticipantSelect = {
   isExternal: true,
   courseType: true,
   courseCategory: true,
+  leadSource: true,
   source: true,
   addedBy: true,
   digitalCertStatus: true,
@@ -101,6 +103,7 @@ const traineeParticipantSelect = {
       courseTypeOther: true,
       courseCategory: true,
       courseCategoryOther: true,
+      acquisitionSource: true,
     },
   },
 } as const;

@@ -88,6 +88,7 @@ export function leadToDbPayload(
       null,
     deliveryMethod: resolveLeadCertifyingBody(merged.certificateDelivery),
     leadSource: merged.customerType === "existing" ? "returning" : "website",
+    acquisitionSource: merged.leadSource?.trim() || null,
     paymentStatus: merged.paymentStatus || undefined,
     paymentDate: merged.paymentDate || undefined,
     paymentMethod: merged.paymentMethod || undefined,

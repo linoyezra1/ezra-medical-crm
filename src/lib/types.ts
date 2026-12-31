@@ -137,6 +137,8 @@ export interface Participant {
   courseType?: string;
   /** קטגוריה אישית לתעודה (חיצוני) */
   courseCategory?: string;
+  /** מקור ליד אישי (חיצוני) — ריק = ירושה מההדרכה */
+  leadSource?: string;
   /** מחיר לתשלום אישי (סכום היעד) */
   agreedPrice?: number;
   /** סכום ששולם בפועל במצטבר */
@@ -222,6 +224,7 @@ export interface TraineeTrainingRef {
   courseDate?: string;
   courseType?: string;
   courseCategory?: string;
+  leadSource?: string;
   source?: string;
   addedBy?: string;
   addedByLabel?: string;
@@ -235,6 +238,8 @@ export interface Trainee {
   email?: string;
   /** שויך כמשתתף חיצוני לפחות בהדרכה אחת */
   isExternal?: boolean;
+  /** מקור ליד אישי למודרך חיצוני */
+  leadSource?: string;
   /** מילא טופס דרך האתר — תווית WIX */
   filledOnSite?: boolean;
   certificateEmailSent: boolean;
@@ -286,6 +291,8 @@ export interface Lead {
   email?: string;
   status: LeadStatus;
   customerType: CustomerType;
+  /** מקור הגעת הליד / ההדרכה */
+  leadSource?: string;
   courseType: string;
   /** טקסט חופשי כשנבחר "אחר" (או שם מותאם שנשמר ב-courseType) */
   courseTypeOther?: string;

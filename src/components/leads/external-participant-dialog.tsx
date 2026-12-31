@@ -30,7 +30,9 @@ import {
   formatLeadCourseType,
   isAllowedCourseTypeValue,
 } from "@/lib/course-type"
+import { LeadSourceField } from "@/components/leads/lead-source-field"
 import { collectLeadCategoryOptions } from "@/lib/helpers"
+import { collectLeadSourceOptions, normalizeLeadSource } from "@/lib/lead-source"
 import { useApp } from "@/lib/store"
 
 type Props = {
@@ -57,6 +59,7 @@ const EMPTY_FORM = {
   courseTypeOther: "",
   courseCategory: "",
   courseCategoryOther: "",
+  leadSource: "",
   agreedPrice: "",
   city: "",
   notes: "",
@@ -82,7 +85,7 @@ export function ExternalParticipantDialog({
   title = "מצטרף נוסף",
   defaultIsExternal = true,
 }: Props) {
-  const { leads, settings, refresh } = useApp()
+  const { leads, trainees, settings, refresh } = useApp()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [canPickContact, setCanPickContact] = useState(false)
@@ -124,6 +127,13 @@ export function ExternalParticipantDialog({
     () => collectLeadCategoryOptions(leads),
     [leads],
   )
+
+  const leadSourceOptions = useMemo(
+    () => collectLeadSourceOptions(leads, trainees),
+    [leads, trainees],
+  )
+
+  const selectedLead = leads.find((l) => l.id === (form.leadId || defaultLeadId))
 
   const reset = () =>
     setForm({
@@ -223,6 +233,7 @@ export function ExternalParticipantDialog({
         phone: form.phone,
         courseType,
         courseCategory,
+        leadSource: normalizeLeadSource(form.leadSource) || undefined,
         agreedPrice:
           form.agreedPrice ? Number(form.agreedPrice) : undefined,
         idNumber: form.idNumber,
@@ -423,6 +434,7 @@ export function ExternalParticipantDialog({
                     courseType: "",
                     courseCategory: "",
                     courseCategoryOther: "",
+                    leadSource: "",
                     agreedPrice: Boolean(v) || f.isLead ? f.agreedPrice : "",
                   }))
                 }
@@ -529,6 +541,17 @@ export function ExternalParticipantDialog({
                     />
                   </div>
                 ) : null}
+                <LeadSourceField
+                  value={form.leadSource}
+                  onChange={(v) => setForm((f) => ({ ...f, leadSource: v }))}
+                  options={leadSourceOptions}
+                  hint="ריק = יורש את מקור הליד של ההדרכה"
+                  placeholder={
+                    selectedLead?.leadSource
+                      ? `ברירת מחדל: ${selectedLead.leadSource}`
+                      : "בחרו או הקלידו מקור"
+                  }
+                />
                 <div>
                   <Label className="mb-1.5 block text-sm">מחיר</Label>
                   <Input

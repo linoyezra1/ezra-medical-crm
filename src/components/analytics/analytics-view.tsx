@@ -3,9 +3,14 @@
 import { useMemo, useState } from "react"
 import { GraduationCap, Users, Wallet } from "lucide-react"
 import { PageHeader } from "@/components/app-shell"
+import { LeadSourceChart } from "@/components/analytics/lead-source-chart"
 import { MonthlyChart, type ChartMode } from "@/components/analytics/monthly-chart"
 import { ChangeText, formatMetric } from "@/components/analytics/metric-change"
 import { Card } from "@/components/ui/card"
+import {
+  buildLeadSourceStats,
+  type LeadSourceCountMode,
+} from "@/lib/lead-source-analytics"
 import {
   buildMonthlyStats,
   type AnalyticsMetric,
@@ -13,6 +18,8 @@ import {
 } from "@/lib/monthly-analytics"
 import { useApp } from "@/lib/store"
 import { cn } from "@/lib/utils"
+
+type ChartView = AnalyticsMetric | "leadSource"
 
 const METRICS: {
   id: AnalyticsMetric
@@ -29,13 +36,31 @@ const RANGES = [6, 12]
 export function AnalyticsView() {
   const { leads, equipment, instructors, trainees } = useApp()
   const [metric, setMetric] = useState<AnalyticsMetric>("trainings")
+  const [chartView, setChartView] = useState<ChartView>("trainings")
   const [mode, setMode] = useState<ChartMode>("amount")
   const [range, setRange] = useState<number | null>(null)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [leadSourceCount, setLeadSourceCount] =
+    useState<LeadSourceCountMode>("trainees")
 
   const months = useMemo(
     () => buildMonthlyStats({ leads, equipment, instructors, trainees }),
     [leads, equipment, instructors, trainees],
+  )
+  const visibleFrom = range ? Math.max(0, months.length - range) : 0
+  const visibleMonthKeys = useMemo(
+    () => new Set(months.slice(visibleFrom).map((m) => m.monthKey)),
+    [months, visibleFrom],
+  )
+  const leadSourceBars = useMemo(
+    () =>
+      buildLeadSourceStats({
+        leads,
+        trainees,
+        mode: leadSourceCount,
+        monthKeys: visibleMonthKeys,
+      }),
+    [leads, trainees, leadSourceCount, visibleMonthKeys],
   )
 
   if (!months.length) {
@@ -55,7 +80,6 @@ export function AnalyticsView() {
   const selectedIndex = foundIndex >= 0 ? foundIndex : months.length - 1
   const selected = months[selectedIndex]!
   const previous = months[selectedIndex - 1]
-  const visibleFrom = range ? Math.max(0, months.length - range) : 0
   const ranges = RANGES.filter((r) => r < months.length)
 
   return (
@@ -99,8 +123,11 @@ export function AnalyticsView() {
                 icon={m.icon}
                 current={selected}
                 previous={previous}
-                active={metric === m.id}
-                onSelect={() => setMetric(m.id)}
+                active={chartView === m.id}
+                onSelect={() => {
+                  setMetric(m.id)
+                  setChartView(m.id)
+                }}
               />
             ))}
           </div>
@@ -110,23 +137,41 @@ export function AnalyticsView() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <ToggleGroup
               label="מדד"
-              value={metric}
-              onChange={setMetric}
-              options={METRICS.map((m) => ({ value: m.id, label: m.label }))}
+              value={chartView}
+              onChange={(value) => {
+                setChartView(value)
+                if (value !== "leadSource") setMetric(value)
+              }}
+              options={[
+                ...METRICS.map((m) => ({ value: m.id as ChartView, label: m.label })),
+                { value: "leadSource", label: "מקור הליד" },
+              ]}
             />
             <div className="flex flex-wrap items-center gap-2">
-              <ToggleGroup
-                label="תצוגה"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  {
-                    value: "amount",
-                    label: metric === "profit" ? "סכום" : "כמות",
-                  },
-                  { value: "change", label: "שינוי באחוזים" },
-                ]}
-              />
+              {chartView === "leadSource" ? (
+                <ToggleGroup
+                  label="ספירה"
+                  value={leadSourceCount}
+                  onChange={setLeadSourceCount}
+                  options={[
+                    { value: "trainees", label: "כמות מודרכים" },
+                    { value: "trainings", label: "כמות הדרכות" },
+                  ]}
+                />
+              ) : (
+                <ToggleGroup
+                  label="תצוגה"
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    {
+                      value: "amount",
+                      label: metric === "profit" ? "סכום" : "כמות",
+                    },
+                    { value: "change", label: "שינוי באחוזים" },
+                  ]}
+                />
+              )}
               {ranges.length > 0 && (
                 <ToggleGroup
                   label="טווח"
@@ -143,14 +188,23 @@ export function AnalyticsView() {
               )}
             </div>
           </div>
-          <MonthlyChart
-            months={months}
-            visibleFrom={visibleFrom}
-            metric={metric}
-            mode={mode}
-            selectedKey={selected.monthKey}
-            onSelect={setSelectedKey}
-          />
+          {chartView === "leadSource" ? (
+            <LeadSourceChart
+              bars={leadSourceBars}
+              unitLabel={
+                leadSourceCount === "trainees" ? "מודרכים" : "הדרכות"
+              }
+            />
+          ) : (
+            <MonthlyChart
+              months={months}
+              visibleFrom={visibleFrom}
+              metric={metric}
+              mode={mode}
+              selectedKey={selected.monthKey}
+              onSelect={setSelectedKey}
+            />
+          )}
         </Card>
 
         <Card className="gap-0 overflow-hidden p-0">
@@ -209,7 +263,8 @@ export function AnalyticsView() {
           הדרכות: כל מה שנסגר ומעלה, לפי תאריך ההדרכה, בלי לידים פתוחים,
           הדרכות שבוטלו וליווי טיולים. מודרכים: כל הרשומים להדרכות האלה, וכל אדם
           נספר פעם אחת בחודש. רווח נקי: אותו חישוב כמו בדשבורד הראשי, מה שנגבה
-          פחות ההוצאות.
+          פחות ההוצאות. מקור הליד: ברירת המחדל סופרת מודרכים לפי המקור האפקטיבי
+          (דריסה למשתתף חיצוני, אחרת מקור ההדרכה). אפשר לעבור לספירת הדרכות.
         </p>
       </div>
     </div>

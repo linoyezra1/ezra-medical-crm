@@ -32,6 +32,7 @@ export type ParticipantUpsertFields = {
   isLead?: boolean
   courseType?: string | null
   courseCategory?: string | null
+  leadSource?: string | null
   agreedPrice?: number | null
   certifyingBody?: string | null
   attended?: boolean
@@ -116,6 +117,7 @@ export function buildMergedParticipantData(
       isLead: Boolean(incoming.isLead),
       courseType: textOrEmpty(incoming.courseType) || null,
       courseCategory: textOrEmpty(incoming.courseCategory) || null,
+      leadSource: textOrEmpty(incoming.leadSource) || null,
       agreedPrice:
         incoming.agreedPrice != null && Number.isFinite(incoming.agreedPrice)
           ? Number(incoming.agreedPrice)
@@ -186,6 +188,11 @@ export function buildMergedParticipantData(
     courseCategory: mergeTextField(
       incoming.courseCategory,
       existing.courseCategory,
+      mode,
+    ),
+    leadSource: mergeTextField(
+      incoming.leadSource,
+      (existing as { leadSource?: string | null }).leadSource,
       mode,
     ),
     agreedPrice:

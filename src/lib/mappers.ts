@@ -178,6 +178,9 @@ export function mapLead(db: DbLeadFull): Lead {
     email: db.email || undefined,
     status: dbStatusToUi(db.courseStatus),
     customerType: db.leadSource === "returning" ? "existing" : "new",
+    leadSource:
+      (db as { acquisitionSource?: string | null }).acquisitionSource?.trim() ||
+      undefined,
     courseType: db.courseType || db.courseTypeOther || "לא צוין",
     courseTypeOther: db.courseTypeOther || undefined,
     category: db.courseCategoryOther || db.courseCategory || "",
@@ -248,6 +251,7 @@ export function mapLead(db: DbLeadFull): Lead {
       courseType: (p as { courseType?: string | null }).courseType || undefined,
       courseCategory:
         (p as { courseCategory?: string | null }).courseCategory || undefined,
+      leadSource: (p as { leadSource?: string | null }).leadSource || undefined,
       agreedPrice:
         (p as { agreedPrice?: number | null }).agreedPrice != null
           ? Number((p as { agreedPrice?: number | null }).agreedPrice)
@@ -507,6 +511,7 @@ type DbTraineeFull = DbTrainee & {
     certificateUrl?: string | null
     courseType?: string | null
     courseCategory?: string | null
+    leadSource?: string | null
     isExternal?: boolean | null
     lead?: Pick<
       DbLead,
@@ -516,7 +521,7 @@ type DbTraineeFull = DbTrainee & {
       | "courseTypeOther"
       | "courseCategory"
       | "courseCategoryOther"
-    > | null;
+    > & { acquisitionSource?: string | null } | null;
   })[];
 };
 
@@ -534,6 +539,8 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
     phone: db.phone || undefined,
     email: db.email || undefined,
     isExternal,
+    leadSource:
+      (db as { leadSource?: string | null }).leadSource?.trim() || undefined,
     certificateEmailSent: isCertificateFlagTrue(db.certificateEmailSent),
     certificateCardPrinted: isCertificateFlagTrue(db.certificateCardPrinted),
     digitalCertStatus: pickCertStatusLabel(
@@ -583,6 +590,11 @@ export function mapTrainee(db: DbTraineeFull): Trainee {
           (p.courseCategory || "").trim() ||
           p.lead?.courseCategoryOther ||
           p.lead?.courseCategory ||
+          undefined,
+        leadSource:
+          (p.leadSource || "").trim() ||
+          (p.lead as { acquisitionSource?: string | null } | null | undefined)
+            ?.acquisitionSource ||
           undefined,
         source,
         addedBy,

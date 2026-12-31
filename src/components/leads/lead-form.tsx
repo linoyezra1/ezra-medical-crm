@@ -37,7 +37,9 @@ import {
   resolvedInstructorName,
   type InstructorAssignValue,
 } from "@/components/instructors/instructor-select-field"
+import { LeadSourceField } from "@/components/leads/lead-source-field"
 import { ensureCustomCourseTypeOption, ensureInstructor } from "@/lib/actions"
+import { collectLeadSourceOptions } from "@/lib/lead-source"
 import {
   calcTotal,
   cleanPhone,
@@ -79,8 +81,15 @@ function uniqueSorted(values: Iterable<string>): string[] {
 
 export function LeadForm({ existing }: Props) {
   const router = useRouter()
-  const { addLead, updateLead, settings, findClientByPhone, leads, instructors } =
-    useApp()
+  const {
+    addLead,
+    updateLead,
+    settings,
+    findClientByPhone,
+    leads,
+    trainees,
+    instructors,
+  } = useApp()
 
   const categoryOptions = useMemo(() => {
     const fromDb: string[] = []
@@ -94,6 +103,11 @@ export function LeadForm({ existing }: Props) {
   const courseTypeOptions = useMemo(
     () => collectCourseTypeOptions(leads, settings.courses),
     [leads, settings.courses],
+  )
+
+  const leadSourceOptions = useMemo(
+    () => collectLeadSourceOptions(leads, trainees),
+    [leads, trainees],
   )
 
   const initialCategorySelect = (() => {
@@ -603,6 +617,7 @@ export function LeadForm({ existing }: Props) {
         courseHours: catalog?.hours,
         category,
         categoryOther,
+        leadSource: form.leadSource?.trim() || undefined,
         instructor: instructorName,
         instructorId,
         instructorFeeOverride:
@@ -1075,6 +1090,12 @@ export function LeadForm({ existing }: Props) {
                 />
               </Field>
             )}
+
+            <LeadSourceField
+              value={form.leadSource || ""}
+              onChange={(v) => set("leadSource", v)}
+              options={leadSourceOptions}
+            />
 
             {tripEscort ? (
               <div className="space-y-3">

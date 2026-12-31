@@ -31,6 +31,7 @@ import {
 import { toast } from "sonner"
 import * as XLSX from "xlsx"
 import { ExamScoreBadge } from "@/components/exam/exam-score-badge"
+import { BulkEmailDialog } from "@/components/leads/bulk-email-dialog"
 import { BulkZoomEmailDialog } from "@/components/leads/bulk-zoom-email-dialog"
 import { CertifyingBodyBadge } from "@/components/leads/certifying-body-badge"
 import { SessionMeetingBadge } from "@/components/leads/session-meeting-badge"
@@ -102,6 +103,12 @@ import {
   formatLeadCourseType,
   isAllowedCourseTypeValue,
 } from "@/lib/course-type"
+import { LeadSourceField } from "@/components/leads/lead-source-field"
+import {
+  collectLeadSourceOptions,
+  displayLeadSource,
+  normalizeLeadSource,
+} from "@/lib/lead-source"
 import {
   collectLeadCategoryOptions,
   formatCurrency,
@@ -516,6 +523,7 @@ export function ParticipantsSection({
   const [zoomDialogParticipant, setZoomDialogParticipant] =
     useState<Participant | null>(null)
   const [bulkZoomOpen, setBulkZoomOpen] = useState(false)
+  const [bulkEmailOpen, setBulkEmailOpen] = useState(false)
   const [lmsCredentials, setLmsCredentials] = useState<
     Record<string, LmsCredentialMeta>
   >({})
@@ -544,6 +552,7 @@ export function ParticipantsSection({
     courseTypeOther: "",
     courseCategory: "",
     courseCategoryOther: "",
+    leadSource: "",
     agreedPrice: "",
     certifyingBody: "",
   })
@@ -729,6 +738,11 @@ export function ParticipantsSection({
   const categoryOptions = useMemo(
     () => collectLeadCategoryOptions(leads),
     [leads],
+  )
+
+  const leadSourceOptions = useMemo(
+    () => collectLeadSourceOptions(leads, trainees),
+    [leads, trainees],
   )
 
   const transferTargets = useMemo(
@@ -1010,6 +1024,7 @@ export function ParticipantsSection({
       courseTypeOther: inList ? "" : courseLabel,
       courseCategory: catInList ? cat : cat ? CATEGORY_OTHER : "",
       courseCategoryOther: catInList ? "" : cat,
+      leadSource: p.leadSource || "",
       agreedPrice: p.agreedPrice != null ? String(p.agreedPrice) : "",
       certifyingBody:
         p.certifyingBody ||
@@ -1057,6 +1072,9 @@ export function ParticipantsSection({
       }
       courseCategory = customCat
     }
+    const leadSource = editForm.isExternal
+      ? normalizeLeadSource(editForm.leadSource) || null
+      : null
 
     setEditSaving(true)
     try {
@@ -1073,6 +1091,7 @@ export function ParticipantsSection({
         isLead: editForm.isLead,
         courseType,
         courseCategory,
+        leadSource,
         agreedPrice:
           editForm.isExternal || editForm.isLead ? agreedPrice : null,
         certifyingBody: editForm.certifyingBody.trim() || null,
@@ -1096,6 +1115,7 @@ export function ParticipantsSection({
                 isLead: editForm.isLead,
                 courseType: courseType || undefined,
                 courseCategory: courseCategory || undefined,
+                leadSource: leadSource || undefined,
                 agreedPrice:
                   editForm.isExternal || editForm.isLead
                     ? (agreedPrice ?? undefined)
@@ -1113,6 +1133,9 @@ export function ParticipantsSection({
           email: editForm.email.trim() || undefined,
           notes: editForm.notes.trim() || undefined,
           certifyingBody: editForm.certifyingBody.trim() || undefined,
+          ...(editForm.isExternal
+            ? { leadSource: leadSource || undefined }
+            : {}),
         })
       }
       setEditP(null)
@@ -1319,6 +1342,23 @@ export function ParticipantsSection({
           {lmsBusy === "bulk"
             ? "שולח פרטי LMS…"
             : `פתיחת משתמש בלמידה${selectedPendingLms.length ? ` (${selectedPendingLms.length})` : ""}`}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-2 rounded-xl border-sky-300 text-sky-800 hover:bg-sky-50 md:w-auto"
+          title={
+            selectedParticipants.length
+              ? "שליחת מייל חופשי למשתתפים המסומנים"
+              : "סמנו משתתפים כדי לשלוח מייל"
+          }
+          disabled={selectedParticipants.length === 0}
+          onClick={() => setBulkEmailOpen(true)}
+        >
+          <Mail className="size-4" />
+          שליחת מייל
+          {selectedParticipants.length > 0 ? ` (${selectedParticipants.length})` : ""}
         </Button>
         {canSendZoom && selectedParticipants.length > 0 ? (
           <Button
@@ -2044,6 +2084,33 @@ export function ParticipantsSection({
               />
               משתתף חיצוני
             </label>
+            <LeadSourceField
+              value={
+                editForm.isExternal
+                  ? editForm.leadSource
+                  : displayLeadSource(lead.leadSource) === "לא הוגדר"
+                    ? ""
+                    : lead.leadSource || ""
+              }
+              onChange={(v) =>
+                setEditForm((f) => ({ ...f, leadSource: v }))
+              }
+              options={leadSourceOptions}
+              disabled={editSaving}
+              readOnly={!editForm.isExternal}
+              hint={
+                editForm.isExternal
+                  ? "ריק = יורש את מקור הליד של ההדרכה"
+                  : "יורש את מקור הליד של ההדרכה"
+              }
+              placeholder={
+                editForm.isExternal
+                  ? lead.leadSource
+                    ? `ברירת מחדל: ${lead.leadSource}`
+                    : "בחרו או הקלידו מקור"
+                  : "לא הוגדר"
+              }
+            />
             <label className="flex items-center gap-2 text-sm font-medium">
               <Checkbox
                 checked={editForm.isLead}
@@ -2416,6 +2483,23 @@ export function ParticipantsSection({
         session={zoomDialogSession}
         courseTitle={lead.courseType || "קורס עזרה ראשונה"}
       />
+      <BulkEmailDialog
+        key={lead.id}
+        open={bulkEmailOpen}
+        onOpenChange={setBulkEmailOpen}
+        leadId={lead.id}
+        contactName={lead.name}
+        contactEmail={lead.email}
+        participants={selectedParticipants}
+        onSent={(ids) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev)
+            for (const id of ids) next.delete(id)
+            return next
+          })
+        }
+      />
+
       <BulkZoomEmailDialog
         open={bulkZoomOpen}
         onOpenChange={setBulkZoomOpen}

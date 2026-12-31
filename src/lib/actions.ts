@@ -897,6 +897,12 @@ export async function updateLead(
       email: merged.email,
       city: merged.city,
       leadSource: merged.leadSource,
+      acquisitionSource:
+        raw.acquisitionSource !== undefined
+          ? raw.acquisitionSource
+            ? String(raw.acquisitionSource).trim()
+            : null
+          : existing.acquisitionSource,
       urgency: "normal",
       activityType: merged.activityType ?? "course",
       courseStatus: nextStatus,
@@ -1732,6 +1738,7 @@ export async function addExternalParticipant(input: {
   email?: string
   courseType?: string
   courseCategory?: string
+  leadSource?: string
   agreedPrice?: number
   isExternal?: boolean
   isLead?: boolean
@@ -1779,6 +1786,7 @@ export async function addExternalParticipant(input: {
     courseCategory: isExternal
       ? input.courseCategory?.trim() || null
       : null,
+    leadSource: isExternal ? input.leadSource?.trim() || null : null,
     agreedPrice:
       input.agreedPrice != null && Number.isFinite(input.agreedPrice)
         ? Number(input.agreedPrice)
@@ -1801,6 +1809,7 @@ export async function addExternalParticipant(input: {
         feedback: input.feedback?.trim() || undefined,
         courseType: participantData.courseType || undefined,
         courseCategory: participantData.courseCategory || undefined,
+        leadSource: participantData.leadSource || undefined,
         agreedPrice: participantData.agreedPrice,
         certifyingBody: certifyingBody,
         source: "manual",
@@ -2508,6 +2517,7 @@ export async function updateParticipantDetails(
     isLead?: boolean;
     courseType?: string | null;
     courseCategory?: string | null;
+    leadSource?: string | null;
     agreedPrice?: number | null;
     certifyingBody?: string | null;
   },
@@ -2518,6 +2528,7 @@ export async function updateParticipantDetails(
     isExternal && data.courseType?.trim()
       ? resolveCourseTypeForSave(data.courseType.trim())
       : null;
+  const leadSource = isExternal ? data.leadSource?.trim() || null : null;
   const agreedPrice =
     data.agreedPrice != null && Number.isFinite(Number(data.agreedPrice))
       ? Number(data.agreedPrice)
@@ -2547,10 +2558,12 @@ export async function updateParticipantDetails(
         ? {
             courseType: courseSaved?.courseType || data.courseType?.trim() || null,
             courseCategory: data.courseCategory?.trim() || null,
+            leadSource,
           }
         : {
             courseType: null,
             courseCategory: null,
+            leadSource: null,
           }),
       ...(agreedPrice !== undefined ? { agreedPrice } : {}),
       ...(certifyingBody !== undefined ? { certifyingBody } : {}),
@@ -2576,7 +2589,12 @@ export async function updateParticipantDetails(
 
   // סנכרון דו-כיווני: פרטי משתתף → מודרך גלובלי
   const traineeId = await syncParticipantContactToTrainee(updated);
-  if (updated.traineeId && (data.notes !== undefined || certifyingBody !== undefined)) {
+  if (
+    updated.traineeId &&
+    (data.notes !== undefined ||
+      certifyingBody !== undefined ||
+      data.leadSource !== undefined)
+  ) {
     await prisma.trainee.update({
       where: { id: traineeId },
       data: {
@@ -2584,6 +2602,9 @@ export async function updateParticipantDetails(
           ? { notes: data.notes?.trim() || null }
           : {}),
         ...(certifyingBody !== undefined ? { certifyingBody } : {}),
+        ...(data.leadSource !== undefined && isExternal
+          ? { leadSource }
+          : {}),
       },
     });
   }
@@ -2624,6 +2645,7 @@ export async function fetchLeadParticipants(leadId: string) {
     isLead: Boolean(p.isLead),
     courseType: p.courseType || undefined,
     courseCategory: p.courseCategory || undefined,
+    leadSource: p.leadSource || undefined,
     agreedPrice: p.agreedPrice != null ? Number(p.agreedPrice) : undefined,
     paymentStatus: p.paymentStatus || undefined,
     paymentDate: p.paymentDate
@@ -2670,6 +2692,8 @@ export async function updateTrainee(
     certifyingBody?: string | null;
     /** קישור תעודה קיים (Drive / PDF) */
     certificateUrl?: string | null;
+    /** מקור ליד אישי — נשמר רק אם המודרך חיצוני */
+    leadSource?: string | null;
   },
 ): Promise<ActionResult<{ id: string }>> {
   const existing = await prisma.trainee.findUnique({ where: { id } });
@@ -2709,6 +2733,13 @@ export async function updateTrainee(
     data.certificateUrl === undefined
       ? undefined
       : data.certificateUrl?.trim() || null;
+  const traineeIsExternal = await prisma.participant.count({
+    where: { traineeId: id, isExternal: true },
+  });
+  const nextLeadSource =
+    data.leadSource === undefined || traineeIsExternal === 0
+      ? undefined
+      : data.leadSource?.trim() || null;
 
   // הגיליון מתעדכן רק למי שהקישור שלו באמת השתנה
   const urlChanged =
@@ -2748,6 +2779,7 @@ export async function updateTrainee(
         ...(nextCertificateUrl !== undefined
           ? { certificateUrl: nextCertificateUrl }
           : {}),
+        ...(nextLeadSource !== undefined ? { leadSource: nextLeadSource } : {}),
       },
     }),
     prisma.participant.updateMany({
@@ -2768,6 +2800,14 @@ export async function updateTrainee(
           : {}),
       },
     }),
+    ...(nextLeadSource !== undefined
+      ? [
+          prisma.participant.updateMany({
+            where: { traineeId: id, isExternal: true },
+            data: { leadSource: nextLeadSource },
+          }),
+        ]
+      : []),
   ]);
 
   if (urlChanged.length) {
